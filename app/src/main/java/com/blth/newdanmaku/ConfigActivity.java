@@ -124,7 +124,10 @@ public class ConfigActivity extends Activity {
         else if (idx == 2) page = pageOverlay();
         else if (idx == 3) page = pageMore();
         else page = pageMine();
-        content.addView(page, new FrameLayout.LayoutParams(
+        ScrollView sc = new ScrollView(this);
+        sc.addView(page, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        content.addView(sc, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         applyBackground();
     }
@@ -574,12 +577,9 @@ public class ConfigActivity extends Activity {
 
     /** ===== 通用控件 ===== */
     private LinearLayout scrollPage() {
-        ScrollView sv = new ScrollView(this);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(16), dp(16), dp(16), dp(24));
-        sv.addView(page, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return page;
     }
 
