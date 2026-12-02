@@ -30,8 +30,17 @@ public class XuActivity extends Activity {
     private int bgColor = 0xFF0E1116;
 
     private String mode = "seq";
-    private TextView tvMode1, tvMode2, tvMode3, tvState;
+    private TextView tvMode1, tvMode2, tvMode3, tvState, tvStat;
+    private TextView tvGap1, tvGap2, tvGap3;
+    private long gapMs = 2000L;
+    private android.os.Handler ticker;
     private EditText etCustom;
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (ticker != null) ticker.removeCallbacksAndMessages(null);
+    }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -40,6 +49,7 @@ public class XuActivity extends Activity {
         accent = c.accentColor;
         bgColor = c.bgColor;
         mode = c.oneClickMode;
+        gapMs = c.oneIntervalMs > 0 ? c.oneIntervalMs : 2000L;
 
         getWindow().setStatusBarColor(bgColor);
 
@@ -112,7 +122,23 @@ public class XuActivity extends Activity {
         tvState = text(c.oneClick ? "状态：发送中" : "状态：未开启", 12,
                 c.oneClick ? 0xFF22C55E : 0xFF8B96A5, true);
         cardC.addView(tvState);
-        Button start = solid("开始 · 每秒一条");
+        tvStat = text("已发 0 条", 11, 0xFF8B96A5, false);
+        tvStat.setPadding(0, dp(4), 0, dp(6));
+        cardC.addView(tvStat);
+
+        cardC.addView(text("发送间隔（B站 对同一房间有频率限制，1 秒容易被拦）", 11, 0xFF8B96A5, false));
+        LinearLayout gaps = new LinearLayout(this);
+        gaps.setOrientation(LinearLayout.HORIZONTAL);
+        gaps.setPadding(0, dp(8), 0, dp(4));
+        tvGap1 = chip("1 秒");
+        tvGap2 = chip("2 秒");
+        tvGap3 = chip("3 秒");
+        gaps.addView(tvGap1, weight());
+        gaps.addView(tvGap2, weight());
+        gaps.addView(tvGap3, weight());
+        cardC.addView(gaps);
+
+        Button start = solid("开始 · 连续发送");
         start.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -169,8 +195,39 @@ public class XuActivity extends Activity {
             }
         });
 
+        tvGap1.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                gapMs = 1000L;
+                syncChips();
+            }
+        });
+        tvGap2.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                gapMs = 2000L;
+                syncChips();
+            }
+        });
+        tvGap3.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                gapMs = 3000L;
+                syncChips();
+            }
+        });
+
         syncChips();
         setContentView(root);
+
+        ticker = new android.os.Handler();
+        ticker.post(new Runnable() {
+            @Override
+            public void run() {
+                refreshStat();
+                ticker.postDelayed(this, 1500L);
+            }
+        });
     }
 
     private void startXu() {
@@ -179,6 +236,7 @@ public class XuActivity extends Activity {
         cfg.oneClick = true;
         cfg.oneClickRoom = ROOM;
         cfg.oneClickMode = mode;
+        cfg.oneIntervalMs = gapMs;
         if (etCustom != null) {
             String t = etCustom.getText().toString().trim();
             cfg.oneClickCustom = t.length() == 0 ? "来了" : t;
@@ -252,6 +310,34 @@ public class XuActivity extends Activity {
         if (etCustom != null) {
             etCustom.setVisibility("custom".equals(mode) ? View.VISIBLE : View.GONE);
         }
+        TextView[] gs = {tvGap1, tvGap2, tvGap3};
+        long[] vals = {1000L, 2000L, 3000L};
+        for (int i = 0; i < gs.length; i++) {
+            if (gs[i] == null) continue;
+            boolean on = vals[i] == gapMs;
+            gs[i].setTextColor(on ? 0xFFFFFFFF : 0xFF8B96A5);
+            gs[i].setBackground(on
+                    ? box(((accent & 0x00FFFFFF) | 0xEE000000), dp(10))
+                    : box(0xFF11161C, dp(10)));
+        }
+    }
+
+    /** 显示模块回报的实时条数与错误码 */
+    private void refreshStat() {
+        if (tvStat == null) return;
+        android.content.SharedPreferences sp = getSharedPreferences("blth_stat", MODE_PRIVATE);
+        int n = sp.getInt("n", 0);
+        int code = sp.getInt("code", 0);
+        long ts = sp.getLong("ts", 0L);
+        String txt = sp.getString("text", "");
+        if (ts == 0) {
+            tvStat.setText("已发 0 条（还没有回报，先确认模块已启动）");
+            tvStat.setTextColor(0xFF8B96A5);
+            return;
+        }
+        String tail = code == 0 ? "成功" : ("失败 code=" + code);
+        tvStat.setText("已发 " + n + " 条 · 最近：" + txt + " · " + tail);
+        tvStat.setTextColor(code == 0 ? 0xFF22C55E : 0xFFF87171);
     }
 
     // ===== 控件 =====

@@ -2,6 +2,7 @@ package com.blth.newdanmaku;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Bundle;
 
 import java.lang.reflect.Method;
 import java.net.URLEncoder;
@@ -628,9 +629,9 @@ public final class DanmakuTask {
             ROOMS = new long[]{c.oneClickRoom};
             FINAL_ROOMS = new long[]{c.oneClickRoom};
             FINAL_ENABLED = false;   // 常驻循环不再叠加，避免一个房一秒发两条
-            INTERVAL_MS = 1000L;
+            INTERVAL_MS = Math.max(500L, c.oneIntervalMs);
             PER_ROOM = 1;
-            USE_PROGRESS = false;    // 档位下不做当天去重，从第 1 秒直接开始
+            USE_PROGRESS = false;    // 档位下不做当天去重，从第 1 条直接开始
             SECOND_TEXT = true;
             ONE_MODE = c.oneClickMode;
             ONE_CUSTOM = c.oneClickCustom;
@@ -664,6 +665,20 @@ public final class DanmakuTask {
         }
     }
 
+    /** 把第几条 / 错误码报给 App，界面上直接能看到是否还在跑 */
+    private static void reportStat(int n, int code, String text) {
+        Context c = app();
+        if (c == null) return;
+        try {
+            Bundle b = new Bundle();
+            b.putInt("n", n);
+            b.putInt("code", code);
+            b.putString("text", text);
+            c.getContentResolver().call(ConfigStore.URI, "stat", null, b);
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** 徐静雨档位：无限每秒一条，直到被停止 */
     private static void oneLoop(Object client, Method newCall) {
         long room = ROOMS.length > 0 ? ROOMS[0] : 21669525L;
@@ -678,6 +693,7 @@ public final class DanmakuTask {
             n++;
             LogOverlay.progress(n, 0, text);
             int code = sendCode(client, newCall, room, text);
+            reportStat(n, code, text);
             if (code == 0) {
                 LogOverlay.log(MainHook.TAG + " 已发第" + n + "条");
             } else if (code == 10030) {
@@ -708,7 +724,19 @@ public final class DanmakuTask {
             LogOverlay.log(MainHook.TAG + " 自动发送已关闭，跳过全量");
             return;
         }
-        // 徐静雨档位：只发一个房、无限循环、每秒一条
+        // 徐静雨档位：只发一个房、无限循环
+        if (!SECOND_TEXT) {
+            // 兜底：配置里确实是档位就强制走循环，避免只发一条就结束
+            ConfigStore.Config cc = ConfigStore.load(app());
+            if (cc != null && cc.oneClick) {
+                SECOND_TEXT = true;
+                ONE_MODE = cc.oneClickMode;
+                ONE_CUSTOM = cc.oneClickCustom;
+                ROOMS = new long[]{cc.oneClickRoom};
+                INTERVAL_MS = Math.max(500L, cc.oneIntervalMs);
+                sSeq = 0;
+            }
+        }
         if (SECOND_TEXT) {
             oneLoop(client, newCall);
             return;

@@ -112,6 +112,17 @@ public class ConfigProvider extends ContentProvider {
                         .edit().putLong("ts", System.currentTimeMillis()).apply();
             }
             b.putInt("ok", 1);
+        } else if ("stat".equals(method)) {
+            // 模块每发一条就报一次，App 里能看到实时条数/错误码
+            if (c != null && extras != null) {
+                c.getSharedPreferences("blth_stat", Context.MODE_PRIVATE).edit()
+                        .putInt("n", extras.getInt("n", 0))
+                        .putInt("code", extras.getInt("code", 0))
+                        .putString("text", String.valueOf(extras.getString("text")))
+                        .putLong("ts", System.currentTimeMillis())
+                        .apply();
+            }
+            b.putInt("ok", 1);
         } else if ("log".equals(method)) {
             // 模块把关键日志同步过来，App 里可导出 txt
             String line = extras == null ? null : extras.getString("line");
