@@ -518,9 +518,27 @@ public final class DanmakuTask {
             sTexts = new String[c.texts.size()];
             for (int i = 0; i < sTexts.length; i++) sTexts[i] = c.texts.get(i);
         }
+        maybeClearProgress(c.clearSeq);
         LogOverlay.log(MainHook.TAG + " 配置载入 房" + ROOMS.length + " 每房"
                 + PER_ROOM + "条 间隔" + INTERVAL_MS + "ms 文案" + (sTexts == null ? 0 : sTexts.length) + "条");
         return c.enabled;
+    }
+
+    /** App 里点了「清空今日发送记录」→ clearSeq+1，这里发现新值就把今天进度删掉 */
+    private static void maybeClearProgress(int seq) {
+        Context c = app();
+        if (c == null || seq <= 0) return;
+        try {
+            SharedPreferences sp = c.getSharedPreferences(SP_NAME, Context.MODE_PRIVATE);
+            int last = sp.getInt("clearSeq", 0);
+            if (seq > last) {
+                sp.edit().putInt("clearSeq", seq).remove(todayKey()).apply();
+                sDone = new HashSet<String>();
+                LogOverlay.clearLines();
+                XposedBridge.log(MainHook.TAG + " 已清空今日记录（seq=" + seq + "）");
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void runAll(Object client, Method newCall) {

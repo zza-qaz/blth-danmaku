@@ -278,7 +278,7 @@ public class ConfigActivity extends Activity {
 
         LinearLayout card1 = card();
         card1.addView(text("当前房间数：" + c.rooms.size(), 12, 0xFF8B96A5, false));
-        Button grab = solidButton("扫码获取粉丝团房间");
+        Button grab = solidButton("扫码登录抓粉丝团房间（待接入）");
         grab.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -304,11 +304,14 @@ public class ConfigActivity extends Activity {
         animIn(card2, 1);
 
         LinearLayout card3 = card();
-        Button clear = solidButton("清空今日记录（在 B站 面板里操作）");
+        Button clear = solidButton("清空今日发送记录");
         clear.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                toast("去 B站 里点悬浮面板的「清空记录」按钮");
+                ConfigStore.Config cfg = collect();
+                cfg.clearSeq = ConfigStore.load(ConfigActivity.this).clearSeq + 1;
+                ConfigStore.writeLocal(ConfigActivity.this, cfg.toJson());
+                toast("已清空，重启 B站 后生效");
             }
         });
         card3.addView(clear);
@@ -671,6 +674,7 @@ public class ConfigActivity extends Activity {
         c.accentColor = accent;
         c.bgUri = bgUri;
         c.bgColor = bgColor;
+        c.clearSeq = old.clearSeq;
         return c;
     }
 

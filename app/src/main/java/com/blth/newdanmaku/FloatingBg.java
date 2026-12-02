@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.RectF;
 import android.util.AttributeSet;
 import android.view.View;
 
@@ -13,21 +14,27 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * 背景浮动图：几张图在页面后面随机漂移，撞边反弹，半透明、点击穿透。
+ * 背景浮动图：每张图各占一条横向"跑道"，只在自家跑道内左右飞、上下轻弹，
+ * 所以永远不会互相叠在一起；跑得快、撞边即反弹。
  */
 public class FloatingBg extends View {
 
     private static class Item {
         Bitmap bmp;
-        float x, y, vx, vy, size;
+        float x, y;
+        float vx;
+        float laneTop, laneHeight;
+        float size;
+        float phase;
     }
 
     private final List<Item> items = new ArrayList<Item>();
-    private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG
-            | Paint.ANTI_ALIAS_FLAG);
+    private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
     private final Random random = new Random();
+    private final RectF dst = new RectF();
     private boolean running = false;
     private long lastFrameNs = 0;
+    private float t = 0f;
 
     public FloatingBg(Context c) {
         super(c);
@@ -40,7 +47,7 @@ public class FloatingBg extends View {
     }
 
     private void init(Context c) {
-        paint.setAlpha(58);
+        paint.setAlpha(62);
         setLayerType(LAYER_TYPE_HARDWARE, null);
         int[] res = {R.drawable.bg1, R.drawable.bg2, R.drawable.bg3,
                 R.drawable.bg4, R.drawable.bg5};
@@ -50,13 +57,35 @@ public class FloatingBg extends View {
             if (bmp == null) continue;
             Item it = new Item();
             it.bmp = bmp;
-            it.size = (86 + random.nextInt(46)) * density;
-            it.x = random.nextFloat() * 100f;
-            it.y = random.nextFloat() * 300f * density;
-            float speed = (16 + random.nextInt(16)) * density;
-            it.vx = (random.nextBoolean() ? 1 : -1) * speed;
-            it.vy = (random.nextBoolean() ? 1 : -1) * speed;
+            it.size = 96 + random.nextInt(34);   // dp，稍小一点，留出跑道间距
+            it.size *= density;
+            it.vx = (68 + random.nextInt(52)) * density   // 68~120 dp/s，明显更快
+                    * (random.nextBoolean() ? 1 : -1);
+            it.x = random.nextFloat();
+            it.phase = random.nextFloat() * 6.28f;
             items.add(it);
+        }
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int ow, int oh) {
+        super.onSizeChanged(w, h, ow, oh);
+        layoutLanes(w, h);
+    }
+
+    /** 均分竖直跑道，保证两两不重叠 */
+    private void layoutLanes(int w, int h) {
+        int n = items.size();
+        if (n == 0 || h == 0) return;
+        float laneH = h / (float) n;
+        for (int i = 0; i < n; i++) {
+            Item it = items.get(i);
+            it.laneTop = i * laneH;
+            it.laneHeight = laneH;
+            float max = Math.min(laneH * 0.86f, it.size);
+            it.size = max;
+            it.y = it.laneTop + (laneH - max) * 0.5f;
+            if (it.x < 1f) it.x = it.x * w;
         }
     }
 
@@ -67,18 +96,15 @@ public class FloatingBg extends View {
         if (lastFrameNs == 0) lastFrameNs = now;
         float dt = Math.min(0.05f, (now - lastFrameNs) / 1e9f);
         lastFrameNs = now;
+        t += dt;
 
         int w = getWidth();
-        int h = getHeight();
         for (Item it : items) {
-            float drawSize = it.size;
-            float ratio = drawSize / Math.max(it.bmp.getWidth(), it.bmp.getHeight());
+            float ratio = it.size / Math.max(it.bmp.getWidth(), it.bmp.getHeight());
             float iw = it.bmp.getWidth() * ratio;
             float ih = it.bmp.getHeight() * ratio;
 
-            it.x += it.vx * dt;
-            it.y += it.vy * dt;
-
+            it.x += it.vx * dt;                     // x 用像素存
             if (it.x <= 0) {
                 it.x = 0;
                 it.vx = Math.abs(it.vx);
@@ -86,15 +112,13 @@ public class FloatingBg extends View {
                 it.x = w - iw;
                 it.vx = -Math.abs(it.vx);
             }
-            if (it.y <= 0) {
-                it.y = 0;
-                it.vy = Math.abs(it.vy);
-            } else if (it.y + ih >= h) {
-                it.y = h - ih;
-                it.vy = -Math.abs(it.vy);
-            }
-            canvas.drawBitmap(it.bmp, null,
-                    new android.graphics.RectF(it.x, it.y, it.x + iw, it.y + ih), paint);
+
+            float amp = Math.max(0f, (it.laneHeight - ih) * 0.5f);
+            float laneCenterY = it.laneTop + (it.laneHeight - ih) * 0.5f;
+            float y = laneCenterY + (float) Math.sin(t * 1.6f + it.phase) * amp;
+
+            dst.set(it.x, y, it.x + iw, y + ih);
+            canvas.drawBitmap(it.bmp, null, dst, paint);
         }
         if (running) postInvalidateOnAnimation();
     }

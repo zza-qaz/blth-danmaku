@@ -256,6 +256,14 @@ public final class LogOverlay {
         refresh();
     }
 
+    /** 清空面板里的历史记录 */
+    public static void clearLines() {
+        synchronized (LOCK) {
+            LINES.clear();
+        }
+        refresh();
+    }
+
     private static boolean keyInfo(String msg) {
         if (msg == null) return false;
         if (msg.startsWith("NET ") || msg.startsWith("HDR ") || msg.startsWith("BODY ")
