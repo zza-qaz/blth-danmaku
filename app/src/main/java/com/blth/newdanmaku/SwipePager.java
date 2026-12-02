@@ -30,6 +30,8 @@ public class SwipePager extends ViewGroup {
     private float downX, downY, lastX;
     private boolean dragging = false;
     private boolean intercepting = false;
+    private boolean horizontalDrag = false;   // 只有判定为横向手势才动页面
+    private float dragDx = 0f;                // 本次横向累计位移
     private int pageCount = 0;
 
     public SwipePager(Context c) {
@@ -136,6 +138,8 @@ public class SwipePager extends ViewGroup {
                 downY = ev.getY();
                 dragging = false;
                 intercepting = false;
+                horizontalDrag = false;
+                dragDx = 0f;
                 scroller.abortAnimation();
                 if (tracker == null) tracker = VelocityTracker.obtain();
                 tracker.clear();
@@ -144,11 +148,14 @@ public class SwipePager extends ViewGroup {
             case MotionEvent.ACTION_MOVE:
                 float dx = Math.abs(ev.getX() - downX);
                 float dy = Math.abs(ev.getY() - downY);
-                if (dx > touchSlop && dx > dy * 1.4f) {
+                // 必须先明显横向移动、且明显比纵向大，才不会把"上下滑内容"误判成翻页
+                if (dx > touchSlop * 1.6f && dx > dy * 1.8f) {
                     intercepting = true;
                     dragging = true;
+                    horizontalDrag = true;
                     downX = ev.getX();      // 从拦截点开始拖，避免跳一下
                     lastX = ev.getX();
+                    dragDx = 0f;
                     return true;
                 }
                 break;
@@ -166,12 +173,26 @@ public class SwipePager extends ViewGroup {
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 downX = lastX = ev.getX();
+                downY = ev.getY();
+                horizontalDrag = false;
+                dragDx = 0f;
                 scroller.abortAnimation();
                 return true;
             case MotionEvent.ACTION_MOVE:
+                if (!horizontalDrag) {
+                    float adx = Math.abs(ev.getX() - downX);
+                    float ady = Math.abs(ev.getY() - downY);
+                    if (adx > touchSlop * 1.6f && adx > ady * 1.8f) {
+                        horizontalDrag = true;
+                        lastX = ev.getX();
+                    } else {
+                        return true;   // 纵向手势：一律不碰页面
+                    }
+                }
                 float x = ev.getX();
                 float delta = lastX - x;
                 lastX = x;
+                dragDx += delta;
                 scrollX = clampScroll(scrollX + (int) delta, maxX, w);
                 updateViews();
                 return true;
@@ -200,10 +221,18 @@ public class SwipePager extends ViewGroup {
     }
 
     private void release(int vx, int maxX, int w) {
+        int from = Math.round(scrollX / (float) w);
+        // 手势本身必须真的横向挪过一小段，否则（比如只是上下滑内容时手一抖）不翻页
+        if (!horizontalDrag || Math.abs(dragDx) < w * 0.06f) {
+            int target = from * w;
+            scroller.startScroll(scrollX, 0, target - scrollX, 0, 260);
+            invalidate();
+            return;
+        }
         int page = Math.round(scrollX / (float) w);
-        if (Math.abs(vx) > minFlingVelocity) {
+        if (Math.abs(vx) > minFlingVelocity * 2 && Math.abs(dragDx) > w * 0.12f) {
             // 甩得越快，翻得越远（最多 +2 页），但不超过边界
-            int extra = Math.abs(vx) > minFlingVelocity * 3 ? 2 : 1;
+            int extra = Math.abs(vx) > minFlingVelocity * 4 ? 2 : 1;
             page = vx < 0 ? Math.round(scrollX / (float) w) + extra
                     : Math.round(scrollX / (float) w) - extra;
         }
