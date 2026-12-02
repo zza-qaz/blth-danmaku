@@ -441,4 +441,159 @@ public final class LogOverlay {
         sOverlayMode = false;
     }
 
- 
+    private static void post(Runnable r) {
+        new Handler(Looper.getMainLooper()).post(r);
+    }
+
+    /** ===== 对外：日志与进度 ===== */
+    public static void log(String msg) {
+        XposedBridge.log(msg);
+        if (!keyInfo(msg)) return;
+        final String line = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+                .format(new Date()) + "  " + msg;
+        final Context c = sCtx;
+        if (c != null) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Bundle b = new Bundle();
+                        b.putString("line", line);
+                        c.getContentResolver().call(ConfigStore.URI, "log", null, b);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }).start();
+        }
+        synchronized (LOCK) {
+            LINES.add(msg);
+            while (LINES.size() > MAX_LIST) LINES.remove(0);
+        }
+        refresh();
+    }
+
+    public static void clearLines() {
+        synchronized (LOCK) {
+            LINES.clear();
+        }
+        refresh();
+    }
+
+    private static boolean keyInfo(String msg) {
+        if (msg == null) return false;
+        if (msg.startsWith("NET ") || msg.startsWith("HDR ") || msg.startsWith("BODY ")
+                || msg.startsWith("ST ")) return false;
+        return msg.contains("房间") || msg.contains("全量") || msg.contains("补发")
+                || msg.contains("常驻") || msg.contains("第一轮") || msg.contains("已发")
+                || msg.contains("已清空") || msg.contains("暂停") || msg.contains("停止")
+                || msg.contains("关闭");
+    }
+
+    public static void setRoom(long room, String label, int total) {
+        final String s = "房间：" + room + (label == null ? "" : " · " + label)
+                + "（" + total + "条）";
+        post(new Runnable() {
+            @Override
+            public void run() {
+                if (tvRoom != null) tvRoom.setText(s);
+            }
+        });
+    }
+
+    public static void progress(final int done, final int total, final String text) {
+        post(new Runnable() {
+            @Override
+            public void run() {
+                if (tvProgress != null) tvProgress.setText("进度：" + done + "/" + total);
+                if (tvText != null) tvText.setText("正在发：" + text);
+            }
+        });
+    }
+
+    private static void refresh() {
+        post(new Runnable() {
+            @Override
+            public void run() {
+                if (tvLines == null) return;
+                StringBuilder sb = new StringBuilder();
+                synchronized (LOCK) {
+                    for (String l : LINES) sb.append(l).append('\n');
+                }
+                tvLines.setText(sb.toString());
+            }
+        });
+    }
+
+    /** ===== 控件工具 ===== */
+    private static TextView small(Context c, String s, int sp, int color, boolean bold) {
+        TextView t = new TextView(c);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    private static TextView line(Context c, String s, int sp, int color) {
+        TextView t = new TextView(c);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setPadding(0, dp(c, 1), 0, dp(c, 1));
+        t.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return t;
+    }
+
+    private static TextView iconBtn(Context c, String s) {
+        TextView t = new TextView(c);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setTextColor(0xFF8B96A5);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(round(0x00000000, dp(c, 6), 0));
+        t.setLayoutParams(new LinearLayout.LayoutParams(dp(c, 28), dp(c, 28)));
+        return t;
+    }
+
+    private static LinearLayout.LayoutParams weightLp(Context c) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.rightMargin = dp(c, 6);
+        return lp;
+    }
+
+    private static LinearLayout.LayoutParams weightLp2(Context c, boolean last) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (!last) lp.rightMargin = dp(c, 6);
+        return lp;
+    }
+
+    private static TextView button(Context c, String s, int bg) {
+        TextView t = new TextView(c);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        t.setTextColor(Color.WHITE);
+        t.setSingleLine(true);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(round(bg, dp(c, 8), 0));
+        t.setPadding(dp(c, 4), dp(c, 7), dp(c, 4), dp(c, 7));
+        return t;
+    }
+
+    private static GradientDrawable round(int color, int radius, int stroke) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(radius);
+        if (stroke != 0) d.setStroke(dp(null, 1), stroke);
+        return d;
+    }
+
+    private static int dp(Context c, int v) {
+        float d = c == null ? 2.75f : c.getResources().getDisplayMetrics().density;
+        return (int) (v * d);
+    }
+}
