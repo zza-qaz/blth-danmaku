@@ -387,7 +387,7 @@ public class ConfigActivity extends Activity {
         });
         card2.addView(pick);
 
-        Button resetBg = ghostButton("恢复默认背景");
+        TextView resetBg = ghostButton("恢复默认背景");
         resetBg.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
