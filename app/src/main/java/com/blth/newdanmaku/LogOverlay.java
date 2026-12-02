@@ -446,83 +446,11 @@ public final class LogOverlay {
     }
 
     /** ===== 对外：日志与进度 ===== */
-    public static void log(String msg) {
-        XposedBridge.log(msg);
-        if (!keyInfo(msg)) return;
-        final String line = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
-                .format(new Date()) + "  " + msg;
-        final Context c = sCtx;
-        if (c != null) {
-            new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        Bundle b = new Bundle();
-                        b.putString("line", line);
-                        c.getContentResolver().call(ConfigStore.URI, "log", null, b);
-                    } catch (Throwable ignored) {
-                    }
-                }
-            }).start();
-        }
-        synchronized (LOCK) {
-            LINES.add(msg);
-            while (LINES.size() > MAX_LIST) LINES.remove(0);
-        }
-        refresh();
-    }
 
-    public static void clearLines() {
-        synchronized (LOCK) {
-            LINES.clear();
-        }
-        refresh();
-    }
 
-    private static boolean keyInfo(String msg) {
-        if (msg == null) return false;
-        if (msg.startsWith("NET ") || msg.startsWith("HDR ") || msg.startsWith("BODY ")
-                || msg.startsWith("ST ")) return false;
-        return msg.contains("房间") || msg.contains("全量") || msg.contains("补发")
-                || msg.contains("常驻") || msg.contains("第一轮") || msg.contains("已发")
-                || msg.contains("已清空") || msg.contains("暂停") || msg.contains("停止")
-                || msg.contains("关闭");
-    }
 
-    public static void setRoom(long room, String label, int total) {
-        final String s = "房间：" + room + (label == null ? "" : " · " + label)
-                + "（" + total + "条）";
-        post(new Runnable() {
-            @Override
-            public void run() {
-                if (tvRoom != null) tvRoom.setText(s);
-            }
-        });
-    }
 
-    public static void progress(final int done, final int total, final String text) {
-        post(new Runnable() {
-            @Override
-            public void run() {
-                if (tvProgress != null) tvProgress.setText("进度：" + done + "/" + total);
-                if (tvText != null) tvText.setText("正在发：" + text);
-            }
-        });
-    }
 
-    private static void refresh() {
-        post(new Runnable() {
-            @Override
-            public void run() {
-                if (tvLines == null) return;
-                StringBuilder sb = new StringBuilder();
-                synchronized (LOCK) {
-                    for (String l : LINES) sb.append(l).append('\n');
-                }
-                tvLines.setText(sb.toString());
-            }
-        });
-    }
 
     /** ===== 控件工具 ===== */
     private static TextView small(Context c, String s, int sp, int color, boolean bold) {

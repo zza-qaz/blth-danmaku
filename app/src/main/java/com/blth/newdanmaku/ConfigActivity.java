@@ -420,15 +420,7 @@ public class ConfigActivity extends Activity {
                         }
                     }
                 }
-                if (collapsedBar != null) {
-                    collapsedBar.setVisibility(View.VISIBLE);
-                    collapsedBar.setAlpha(0f);
-                    collapsedBar.setTranslationY(-dp(10));
-                    collapsedBar.animate().alpha(1f).translationY(0f)
-                            .setDuration(220)
-                            .setInterpolator(new DecelerateInterpolator(1.6f))
-                            .start();
-                }
+                if (swPower != null) swPower.setChecked(false);
             }
         });
         va.start();
@@ -438,7 +430,7 @@ public class ConfigActivity extends Activity {
     private void expandUi() {
         if (bodyBox == null) return;
         int target = bodyFullH > 0 ? bodyFullH : root.getHeight();
-        if (collapsedBar != null) collapsedBar.animate().alpha(0f).setDuration(160).start();
+
         bodyBox.setVisibility(View.VISIBLE);
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) bodyBox.getLayoutParams();
         lp.weight = 0f;
@@ -465,10 +457,7 @@ public class ConfigActivity extends Activity {
                 p.height = 0;
                 p.weight = 1f;
                 bodyBox.setLayoutParams(p);
-                if (collapsedBar != null) {
-                    collapsedBar.setVisibility(View.GONE);
-                    collapsedBar.setAlpha(1f);
-                }
+                if (swPower != null) swPower.setChecked(true);
                 animatePageIn(current);
             }
         });
