@@ -63,6 +63,8 @@ public class ConfigActivity extends Activity {
     private Runnable snapRunnable;
 
     // 弹幕页
+    private TextView tvModule;
+    private View moduleDot;
     private Switch swEnable, swSkipLive, swProgress, swFinal;
     private LinearLayout textRows;
     private final List<EditText> textEdits = new ArrayList<EditText>();
@@ -244,6 +246,41 @@ public class ConfigActivity extends Activity {
     private View pageDanmaku() {
         ConfigStore.Config c = ConfigStore.load(this);
         LinearLayout page = scrollPage();
+
+        LinearLayout cardTop = card();
+        LinearLayout statusRow = new LinearLayout(this);
+        statusRow.setOrientation(LinearLayout.HORIZONTAL);
+        statusRow.setGravity(Gravity.CENTER_VERTICAL);
+        moduleDot = new View(this);
+        statusRow.addView(moduleDot, new LinearLayout.LayoutParams(dp(10), dp(10)));
+        tvModule = text("模块状态检测中…", 12, 0xFFE8ECF1, false);
+        tvModule.setPadding(dp(8), 0, 0, 0);
+        statusRow.addView(tvModule);
+        cardTop.addView(statusRow);
+
+        Button oneClick = solidButton("一键：徐静雨直播间 每秒一条");
+        oneClick.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startOneClick();
+            }
+        });
+        cardTop.addView(oneClick);
+
+        TextView normal = ghostButton("恢复正常模式（停止只发这一个房）");
+        normal.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ConfigStore.Config cfg = collect();
+                cfg.oneClick = false;
+                ConfigStore.writeLocal(ConfigActivity.this, cfg.toJson());
+                toast("已恢复正常模式，重启 B站 生效");
+            }
+        });
+        cardTop.addView(normal);
+        cardTop.addView(hint("点上面的按钮：自动打开 B站 徐静雨直播间，只在这个房发，1 秒一条，内容就是秒数"));
+        page.addView(cardTop);
+        animIn(cardTop, 0);
 
         page.addView(text("弹幕群发", 18, 0xFFE8ECF1, true));
         page.addView(hint("打开 B站 后按顺序遍历房间发送；参数改完点最下方保存"));
@@ -600,6 +637,70 @@ public class ConfigActivity extends Activity {
             }
         });
         return dot;
+    }
+
+    /** 一键：写配置 → 打开徐静雨直播间 */
+    private void startOneClick() {
+        ConfigStore.Config old = ConfigStore.load(this);
+        ConfigStore.Config cfg = collect();
+        cfg.oneClick = true;
+        cfg.oneClickRoom = 21669525L;
+        cfg.rooms = new ArrayList<Long>();
+        cfg.rooms.add(21669525L);
+        cfg.finalRooms = new ArrayList<Long>();
+        cfg.finalRooms.add(21669525L);
+        cfg.finalEnabled = true;
+        cfg.intervalMs = 1000L;
+        cfg.finalIntervalMs = 1000L;
+        cfg.perRoom = 1;
+        cfg.rounds = 1;
+        cfg.clearSeq = old.clearSeq + 1;
+        ConfigStore.writeLocal(this, cfg.toJson());
+        if (!isModuleAlive()) {
+            toast("模块未启动，请先在 LSPosed 里启用并勾选 B站，然后重启 B站");
+        }
+        openLiveRoom();
+    }
+
+    /** 直接拉起 B站 的直播间 */
+    private void openLiveRoom() {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW,
+                    Uri.parse("bilibili://live/21669525"));
+            i.setPackage("tv.danmaku.bili");
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Throwable t) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW,
+                        Uri.parse("https://live.bilibili.com/21669525")));
+            } catch (Throwable t2) {
+                toast("打不开 B站，请确认已安装");
+            }
+        }
+    }
+
+    /** 模块报活时间戳 → 是否已启动 */
+    private boolean isModuleAlive() {
+        long ts = getSharedPreferences("blth_alive", MODE_PRIVATE).getLong("ts", 0L);
+        return System.currentTimeMillis() - ts < 180000L;
+    }
+
+    private void refreshModuleState() {
+        if (tvModule == null || moduleDot == null) return;
+        boolean alive = isModuleAlive();
+        tvModule.setText(alive ? "模块：已启动" : "模块：未启动（LSPosed 未启用或没重启 B站）");
+        tvModule.setTextColor(alive ? 0xFF22C55E : 0xFFEF4444);
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+        d.setColor(alive ? 0xFF22C55E : 0xFFEF4444);
+        d.setCornerRadius(dp(5));
+        moduleDot.setBackground(d);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshModuleState();
     }
 
     private void open(String url) {

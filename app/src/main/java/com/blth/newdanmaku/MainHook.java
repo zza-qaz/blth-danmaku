@@ -48,6 +48,11 @@ public class MainHook implements IXposedHookLoadPackage {
                             } catch (Throwable t) {
                                 XposedBridge.log(TAG + " DanmakuTask 失败 " + t);
                             }
+                            try {
+                                DanmakuTask.startPing();   // 报活，App 里能显示「已启动」
+                            } catch (Throwable t) {
+                                XposedBridge.log(TAG + " ping 失败 " + t);
+                            }
                         }
                     });
         } catch (Throwable t) {

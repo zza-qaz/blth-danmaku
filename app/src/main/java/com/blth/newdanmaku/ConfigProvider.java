@@ -60,6 +60,13 @@ public class ConfigProvider extends ContentProvider {
         Context c = getContext();
         if ("load".equals(method)) {
             b.putString(ConfigStore.COL, c == null ? "{}" : String.valueOf(ConfigStore.readLocal(c)));
+        } else if ("ping".equals(method)) {
+            // B站 进程里的模块每 60 秒调一次，证明模块真的被 LSPosed 加载了
+            if (c != null) {
+                c.getSharedPreferences("blth_alive", Context.MODE_PRIVATE)
+                        .edit().putLong("ts", System.currentTimeMillis()).apply();
+            }
+            b.putInt("ok", 1);
         } else if ("save".equals(method)) {
             String json = extras == null ? null : extras.getString(ConfigStore.COL);
             if (c != null && json != null) ConfigStore.writeLocal(c, json);

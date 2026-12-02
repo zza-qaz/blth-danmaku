@@ -50,6 +50,8 @@ public final class ConfigStore {
         public int bgColor = 0xFF0E1116;
         public String bgUri = "";
         public List<Long> rooms = new ArrayList<Long>();
+        public boolean oneClick = false;      // 一键徐静雨模式：只发这一个房、每秒一条、内容=秒数
+        public long oneClickRoom = 21669525L;
         public boolean glass = true;   // 玻璃效果（真磨砂：窗口背景模糊 + 半透卡片）
         public int clearSeq = 0;   // 「我的」页点清空记录时 +1，B站 进程见到新值就清进度
 
@@ -86,6 +88,8 @@ public final class ConfigStore {
                 JSONArray ra = new JSONArray();
                 for (Long r : rooms) ra.put(r.longValue());
                 o.put("rooms", ra);
+                o.put("oneClick", oneClick);
+                o.put("oneClickRoom", oneClickRoom);
                 o.put("glass", glass);
                 o.put("clearSeq", clearSeq);
                 return o.toString();
@@ -111,6 +115,8 @@ public final class ConfigStore {
                 c.accentColor = o.optInt("accentColor", 0xFF3B82F6);
                 c.bgColor = o.optInt("bgColor", 0xFF0E1116);
                 c.bgUri = o.optString("bgUri", "");
+                c.oneClick = o.optBoolean("oneClick", false);
+                c.oneClickRoom = o.optLong("oneClickRoom", 21669525L);
                 c.glass = o.optBoolean("glass", true);
                 c.clearSeq = o.optInt("clearSeq", 0);
                 JSONArray fa = o.optJSONArray("finalRooms");

@@ -79,6 +79,30 @@ public final class DanmakuTask {
     private static Context sApp;
     private static Set<String> sDone = new HashSet<String>();
 
+    /** 每 60 秒向模块 App 报一次到：App 用它判断模块是否真的被 LSPosed 加载 */
+    public static void startPing() {
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                while (true) {
+                    try {
+                        Context c = app();
+                        if (c != null) {
+                            c.getContentResolver().call(ConfigStore.URI, "ping", null, null);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    try {
+                        Thread.sleep(60000L);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        }, "blth-ping");
+        t.setDaemon(true);
+        t.start();
+    }
+
     private static Context app() {
         if (sApp != null) return sApp;
         try {
@@ -367,8 +391,11 @@ public final class DanmakuTask {
     };
 
     private static int sTextIdx = 0;
+    private static int sSecond = 0;
+    private static boolean SECOND_TEXT = false;   // 文案 = 秒数
 
     private static synchronized String nextText() {
+        if (SECOND_TEXT) return String.valueOf(++sSecond);
         String[] arr = sTexts != null && sTexts.length > 0 ? sTexts : TEXTS;
         String t = arr[sTextIdx % arr.length];
         sTextIdx++;
@@ -504,6 +531,18 @@ public final class DanmakuTask {
         } else {
             ROOMS = DEFAULT_ROOMS;
         }
+        SECOND_TEXT = false;
+        if (c.oneClick) {
+            // 一键模式：只发指定房（徐静雨），1 秒一条，内容就是秒数
+            ROOMS = new long[]{c.oneClickRoom};
+            FINAL_ROOMS = new long[]{c.oneClickRoom};
+            FINAL_ENABLED = true;
+            FINAL_INTERVAL_MS = 1000L;
+            PER_ROOM = 1;
+            SECOND_TEXT = true;
+            INTERVAL_MS = 1000L;
+            LogOverlay.log(MainHook.TAG + " 一键模式：" + c.oneClickRoom + " 每秒一条，内容=秒数");
+        }
         PER_ROOM = c.totalPerRoom();
         INTERVAL_MS = Math.max(200L, c.intervalMs);
         if (!c.finalRooms.isEmpty()) {
@@ -514,6 +553,15 @@ public final class DanmakuTask {
         SKIP_LIVE = c.skipLive;
         USE_PROGRESS = c.useProgress;
         FINAL_ENABLED = c.finalEnabled;
+        if (c.oneClick) {
+            ROOMS = new long[]{c.oneClickRoom};
+            FINAL_ROOMS = new long[]{c.oneClickRoom};
+            FINAL_ENABLED = true;
+            FINAL_INTERVAL_MS = 1000L;
+            INTERVAL_MS = 1000L;
+            PER_ROOM = 1;
+            SECOND_TEXT = true;
+        }
         if (!c.texts.isEmpty()) {
             sTexts = new String[c.texts.size()];
             for (int i = 0; i < sTexts.length; i++) sTexts[i] = c.texts.get(i);
