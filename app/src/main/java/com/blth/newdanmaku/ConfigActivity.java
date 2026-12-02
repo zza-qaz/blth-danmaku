@@ -27,6 +27,9 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.daimajia.androidanimations.library.Techniques;
+import com.daimajia.androidanimations.library.YoYo;
+
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -174,15 +177,18 @@ public class ConfigActivity extends Activity {
         }
     }
 
-    /** 卡片依次浮入 */
+    /** 卡片依次浮入：用 AndroidViewAnimations（YoYo）的 FadeInUp 预设 */
     private void animIn(View v, int index) {
-        v.setAlpha(0f);
-        v.setTranslationY(dp(14));
-        v.animate().alpha(1f).translationY(0f)
-                .setStartDelay(index * 45L)
-                .setDuration(260)
-                .setInterpolator(new DecelerateInterpolator())
-                .start();
+        try {
+            YoYo.with(Techniques.FadeInUp)
+                    .duration(420)
+                    .delay(index * 90L)
+                    .interpolate(new DecelerateInterpolator(1.6f))
+                    .playOn(v);
+        } catch (Throwable t) {
+            v.setAlpha(0f);
+            v.animate().alpha(1f).setDuration(300).setStartDelay(index * 60L).start();
+        }
     }
 
     /** ===== 页 1：弹幕 ===== */
