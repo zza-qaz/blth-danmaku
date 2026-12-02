@@ -50,6 +50,7 @@ public class MainHook implements IXposedHookLoadPackage {
                             }
                             try {
                                 DanmakuTask.startPing();   // 报活，App 里能显示「已启动」
+                                DanmakuTask.startWatch();  // 等 App 的关闭指令
                             } catch (Throwable t) {
                                 XposedBridge.log(TAG + " ping 失败 " + t);
                             }

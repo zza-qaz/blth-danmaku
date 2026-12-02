@@ -39,6 +39,7 @@ public final class LogOverlay {
     private static boolean sOverlayMode = false;
     private static boolean sVisible = true;
     private static boolean sCollapsed = false;
+    private static boolean sKilled = false;   // 点过「关闭」→ 本次 B站 进程内不再复活
 
     private static TextView tvState, tvRoom, tvProgress, tvText, tvLines;
     private static TextView btnPause;
@@ -54,6 +55,12 @@ public final class LogOverlay {
             @Override
             public void run() {
                 try {
+                    if (sKilled) return;
+                    ConfigStore.Config cfg = ConfigStore.load(ctx);
+                    if (!cfg.overlayOn) {
+                        XposedBridge.log(MainHook.TAG + " 配置里悬浮窗已关闭，不显示");
+                        return;
+                    }
                     if (Settings.canDrawOverlays(ctx)) {
                         showSystemWindow(ctx);
                     } else {
@@ -72,6 +79,8 @@ public final class LogOverlay {
             @Override
             public void run() {
                 try {
+                    if (sKilled) return;
+                    if (!ConfigStore.load(act).overlayOn) return;
                     if (sOverlayMode) {
                         if (sRoot != null) sRoot.setVisibility(View.VISIBLE);
                         return;
@@ -149,7 +158,7 @@ public final class LogOverlay {
         close.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                hidePanel();
+                shutdown(v.getContext());
             }
         });
         head.addView(close);
@@ -208,6 +217,15 @@ public final class LogOverlay {
             }
         });
         btns.addView(clear);
+
+        TextView shut = button(ctx, "关闭", 0xFF6B1F1F);
+        shut.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                shutdown(v.getContext());
+            }
+        });
+        btns.addView(shut);
 
         body.addView(btns);
         root.addView(body);
@@ -308,10 +326,59 @@ public final class LogOverlay {
         });
     }
 
-    private static void hidePanel() {
-        sVisible = false;
-        if (sRoot != null) sRoot.setVisibility(View.GONE);
+    /** 悬浮窗点「关闭」：停发送 + 写关闭配置 + 窗口直接消失 */
+    public static void shutdown(final Context ctx) {
+        sKilled = true;
+        DanmakuTask.stopTask();
+        post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    ConfigStore.Config c = ConfigStore.load(ctx);
+                    c.enabled = false;
+                    c.overlayOn = false;
+                    c.finalEnabled = false;
+                    c.oneClick = false;
+                    c.offSeq = c.offSeq + 1;
+                    ConfigStore.writeJson(ctx, c.toJson());
+                } catch (Throwable ignored) {
+                }
+                destroyPanel();
+            }
+        });
     }
+
+    /** 真正把悬浮窗从 WindowManager 上摘掉（不是隐藏） */
+    public static void destroyPanel() {
+        sKilled = true;
+        post(new Runnable() {
+            @Override
+            public void run() {
+                if (sRoot == null) {
+                    sVisible = false;
+                    return;
+                }
+                try {
+                    if (sRoot.getParent() != null) {
+                        ((ViewGroup) sRoot.getParent()).removeView(sRoot);
+                    } else if (sOverlayMode && sWm != null) {
+                        sWm.removeViewImmediate(sRoot);
+                    }
+                } catch (Throwable ignore) {
+                }
+                sRoot = null;
+                tvState = null;
+                tvRoom = null;
+                tvProgress = null;
+                tvText = null;
+                tvLines = null;
+                btnPause = null;
+                body = null;
+            }
+        });
+        sVisible = false;
+        sOverlayMode = false;
+    }")
 
     private static void post(Runnable r) {
         new Handler(Looper.getMainLooper()).post(r);

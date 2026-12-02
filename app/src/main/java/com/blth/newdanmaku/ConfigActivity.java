@@ -8,6 +8,9 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.os.Bundle;
 import android.os.Handler;
 import android.text.InputType;
@@ -51,6 +54,8 @@ public class ConfigActivity extends Activity {
     private Switch swGlass;
 
     private FrameLayout root;
+    private LinearLayout bodyBox, collapsedBar;
+    private int bodyFullH = 0;
     private LinearLayout column;
     private SwipePager pager;
     private FrameLayout navbar;
@@ -97,15 +102,25 @@ public class ConfigActivity extends Activity {
         column.setOrientation(LinearLayout.VERTICAL);
         root.addView(column, match());
 
+        collapsedBar = buildCollapsedBar();
+        column.addView(collapsedBar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        collapsedBar.setVisibility(View.GONE);
+
+        bodyBox = new LinearLayout(this);
+        bodyBox.setOrientation(LinearLayout.VERTICAL);
+        column.addView(bodyBox, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
         pager = new SwipePager(this);
         pager.setSwipeEnabled(false);
-        column.addView(pager, new LinearLayout.LayoutParams(
+        bodyBox.addView(pager, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         navbar = new FrameLayout(this);
         navbar.setBackgroundColor(0xF2141A21);
         navbar.setPadding(0, dp(6), 0, dp(6));
-        column.addView(navbar, new LinearLayout.LayoutParams(
+        bodyBox.addView(navbar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
 
         tabPill = new View(this);
@@ -242,6 +257,183 @@ public class ConfigActivity extends Activity {
         }
     }
 
+
+    /** ===== 一键关闭模块 ===== */
+    private void shutdownModule() {
+        ConfigStore.Config cfg = ConfigStore.load(this);
+        cfg.enabled = false;
+        cfg.oneClick = false;
+        cfg.finalEnabled = false;
+        cfg.overlayOn = false;
+        cfg.offSeq = cfg.offSeq + 1;   // B站 进程见到新值就停发送 + 摘掉悬浮窗
+        ConfigStore.writeJson(this, cfg.toJson());
+
+        // 界面控件同步成「关」
+        if (swEnable != null) swEnable.setChecked(false);
+        if (swOverlay != null) swOverlay.setChecked(false);
+        if (swFinal != null) swFinal.setChecked(false);
+        if (tvModule != null) {
+            tvModule.setText("模块：已关闭");
+            tvModule.setTextColor(0xFFEF4444);
+        }
+        toast("已关闭：发送停止，悬浮窗移除");
+        collapseUi();
+    }
+
+    /** 顶部那条「已关闭」收纳条 */
+    private LinearLayout buildCollapsedBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(18), dp(16), dp(18), dp(16));
+        bar.setBackground(round(0xFF151B22, dp(16)));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.setMargins(dp(14), dp(14), dp(14), 0);
+        bar.setLayoutParams(blp);
+
+        View dot = new View(this);
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(0xFFEF4444);
+        d.setCornerRadius(dp(5));
+        dot.setBackground(d);
+        bar.addView(dot, new LinearLayout.LayoutParams(dp(10), dp(10)));
+
+        TextView tv = text("模块已关闭 · 点这里展开", 13, 0xFFE8ECF1, true);
+        tv.setPadding(dp(10), 0, 0, 0);
+        bar.addView(tv, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView arrow = text("▸", 14, 0xFF8B96A5, false);
+        bar.addView(arrow);
+        bar.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                expandUi();
+            }
+        });
+        return bar;
+    }
+
+    /** 收纳：卡片从下往上依次压扁 → 整块高度收成 0 → 顶部只剩一条 */
+    private void collapseUi() {
+        if (bodyBox == null || bodyBox.getVisibility() != View.VISIBLE) return;
+        int h = bodyBox.getHeight();
+        if (h <= 0) h = root.getHeight();
+        bodyFullH = h;
+
+        View page = pager.getChildCount() > current ? pager.getChildAt(current) : null;
+        LinearLayout box = null;
+        if (page instanceof ScrollView) {
+            View content = ((ScrollView) page).getChildAt(0);
+            if (content instanceof LinearLayout) box = (LinearLayout) content;
+        }
+        if (box != null) {
+            int n = box.getChildCount();
+            for (int i = n - 1; i >= 0; i--) {
+                View c = box.getChildAt(i);
+                c.animate().alpha(0f).scaleX(0.84f).scaleY(0.5f)
+                        .setStartDelay((n - 1 - i) * 42L)
+                        .setDuration(230)
+                        .setInterpolator(new DecelerateInterpolator(1.4f))
+                        .start();
+            }
+        }
+
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) bodyBox.getLayoutParams();
+        lp.weight = 0f;
+        lp.height = h;
+        bodyBox.setLayoutParams(lp);
+
+        ValueAnimator va = ValueAnimator.ofFloat(h, 0f);
+        va.setDuration(340);
+        va.setStartDelay(140);
+        va.setInterpolator(new DecelerateInterpolator(1.7f));
+        va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator a) {
+                LinearLayout.LayoutParams p =
+                        (LinearLayout.LayoutParams) bodyBox.getLayoutParams();
+                p.height = (int) (float) a.getAnimatedValue();
+                bodyBox.setLayoutParams(p);
+            }
+        });
+        va.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator a) {
+                bodyBox.setVisibility(View.GONE);
+                LinearLayout.LayoutParams p =
+                        (LinearLayout.LayoutParams) bodyBox.getLayoutParams();
+                p.height = 0;
+                p.weight = 1f;
+                bodyBox.setLayoutParams(p);
+                // 卡片属性复位，下次展开才有东西
+                View pg = pager.getChildCount() > current ? pager.getChildAt(current) : null;
+                if (pg instanceof ScrollView) {
+                    View content = ((ScrollView) pg).getChildAt(0);
+                    if (content instanceof LinearLayout) {
+                        LinearLayout b = (LinearLayout) content;
+                        for (int i = 0; i < b.getChildCount(); i++) {
+                            View c = b.getChildAt(i);
+                            c.setAlpha(1f);
+                            c.setScaleX(1f);
+                            c.setScaleY(1f);
+                        }
+                    }
+                }
+                if (collapsedBar != null) {
+                    collapsedBar.setVisibility(View.VISIBLE);
+                    collapsedBar.setAlpha(0f);
+                    collapsedBar.setTranslationY(-dp(10));
+                    collapsedBar.animate().alpha(1f).translationY(0f)
+                            .setDuration(220)
+                            .setInterpolator(new DecelerateInterpolator(1.6f))
+                            .start();
+                }
+            }
+        });
+        va.start();
+    }
+
+    /** 展开：整块从 0 撑回去，卡片再依次浮入 */
+    private void expandUi() {
+        if (bodyBox == null) return;
+        int target = bodyFullH > 0 ? bodyFullH : root.getHeight();
+        collapsedBar.animate().alpha(0f).setDuration(160).start();
+        bodyBox.setVisibility(View.VISIBLE);
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) bodyBox.getLayoutParams();
+        lp.weight = 0f;
+        lp.height = 0;
+        bodyBox.setLayoutParams(lp);
+
+        ValueAnimator va = ValueAnimator.ofFloat(0f, target);
+        va.setDuration(360);
+        va.setInterpolator(new DecelerateInterpolator(1.8f));
+        va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator a) {
+                LinearLayout.LayoutParams p =
+                        (LinearLayout.LayoutParams) bodyBox.getLayoutParams();
+                p.height = (int) (float) a.getAnimatedValue();
+                bodyBox.setLayoutParams(p);
+            }
+        });
+        va.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator a) {
+                LinearLayout.LayoutParams p =
+                        (LinearLayout.LayoutParams) bodyBox.getLayoutParams();
+                p.height = 0;
+                p.weight = 1f;
+                bodyBox.setLayoutParams(p);
+                collapsedBar.setVisibility(View.GONE);
+                collapsedBar.setAlpha(1f);
+                animatePageIn(current);
+            }
+        });
+        va.start();
+    }
+
     /** ===== 页 1：弹幕 ===== */
     private View pageDanmaku() {
         ConfigStore.Config c = ConfigStore.load(this);
@@ -271,14 +463,25 @@ public class ConfigActivity extends Activity {
         normal.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                ConfigStore.Config cfg = collect();
+                ConfigStore.Config cfg = ConfigStore.load(ConfigActivity.this);
                 cfg.oneClick = false;
-                ConfigStore.writeLocal(ConfigActivity.this, cfg.toJson());
-                toast("已恢复正常模式，重启 B站 生效");
+                ConfigStore.writeJson(ConfigActivity.this, cfg.toJson());
+                toast("已退出徐静雨档位，回到你原来的房间/参数（重启 B站 生效）");
             }
         });
         cardTop.addView(normal);
         cardTop.addView(hint("点上面的按钮：自动打开 B站 徐静雨直播间，只在这个房发，1 秒一条，内容就是秒数"));
+
+        Button shutdown = solidButton("一键关闭模块（停止发送 + 收起来）");
+        shutdown.setBackground(round(0xFF6B1F1F, dp(12)));
+        shutdown.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                shutdownModule();
+            }
+        });
+        cardTop.addView(shutdown);
+        cardTop.addView(hint("点了会立刻停发送、移除悬浮窗，并把整个界面收纳成一个条；原来的房间和参数不会被改"));
         page.addView(cardTop);
         animIn(cardTop, 0);
 
@@ -639,23 +842,13 @@ public class ConfigActivity extends Activity {
         return dot;
     }
 
-    /** 一键：写配置 → 打开徐静雨直播间 */
+    /** 一键：只切「档位」，绝不改动用户原来的房间/间隔/文案配置 */
     private void startOneClick() {
-        ConfigStore.Config old = ConfigStore.load(this);
-        ConfigStore.Config cfg = collect();
+        ConfigStore.Config cfg = ConfigStore.load(this);
+        cfg.enabled = true;
         cfg.oneClick = true;
         cfg.oneClickRoom = 21669525L;
-        cfg.rooms = new ArrayList<Long>();
-        cfg.rooms.add(21669525L);
-        cfg.finalRooms = new ArrayList<Long>();
-        cfg.finalRooms.add(21669525L);
-        cfg.finalEnabled = true;
-        cfg.intervalMs = 1000L;
-        cfg.finalIntervalMs = 1000L;
-        cfg.perRoom = 1;
-        cfg.rounds = 1;
-        cfg.clearSeq = old.clearSeq + 1;
-        ConfigStore.writeLocal(this, cfg.toJson());
+        ConfigStore.writeJson(this, cfg.toJson());
         if (!isModuleAlive()) {
             toast("模块未启动，请先在 LSPosed 里启用并勾选 B站，然后重启 B站");
         }
@@ -688,11 +881,24 @@ public class ConfigActivity extends Activity {
 
     private void refreshModuleState() {
         if (tvModule == null || moduleDot == null) return;
+        boolean on = ConfigStore.load(this).enabled;
         boolean alive = isModuleAlive();
-        tvModule.setText(alive ? "模块：已启动" : "模块：未启动（LSPosed 未启用或没重启 B站）");
-        tvModule.setTextColor(alive ? 0xFF22C55E : 0xFFEF4444);
+        int color;
+        String txt;
+        if (!on) {
+            color = 0xFF6B7684;
+            txt = "模块：已关闭";
+        } else if (alive) {
+            color = 0xFF22C55E;
+            txt = "模块：已启动";
+        } else {
+            color = 0xFFEF4444;
+            txt = "模块：未启动（LSPosed 未启用或没重启 B站）";
+        }
+        tvModule.setText(txt);
+        tvModule.setTextColor(color);
         android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
-        d.setColor(alive ? 0xFF22C55E : 0xFFEF4444);
+        d.setColor(color);
         d.setCornerRadius(dp(5));
         moduleDot.setBackground(d);
     }
@@ -825,6 +1031,10 @@ public class ConfigActivity extends Activity {
         c.bgColor = bgColor;
         c.glass = swGlass != null ? swGlass.isChecked() : old.glass;
         c.clearSeq = old.clearSeq;
+        c.offSeq = old.offSeq;
+        // 一键档位和普通配置互不影响：保存普通配置不动档位
+        c.oneClick = old.oneClick;
+        c.oneClickRoom = old.oneClickRoom;
         return c;
     }
 

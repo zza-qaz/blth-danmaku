@@ -79,6 +79,8 @@ public final class DanmakuTask {
     private static Context sApp;
     private static Set<String> sDone = new HashSet<String>();
 
+    private static int sOffSeq = -1;
+
     /** 每 60 秒向模块 App 报一次到：App 用它判断模块是否真的被 LSPosed 加载 */
     public static void startPing() {
         Thread t = new Thread(new Runnable() {
@@ -99,6 +101,47 @@ public final class DanmakuTask {
                 }
             }
         }, "blth-ping");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /**
+     * 关闭通道：每 1.5 秒读一次配置。
+     * App 点了「一键关闭」或悬浮窗点了关闭，offSeq 变化 / enabled=false，
+     * 这里就立刻停发送并销毁悬浮窗。
+     */
+    public static void startWatch() {
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Thread.sleep(800L);
+                } catch (InterruptedException ignored) {
+                }
+                while (true) {
+                    try {
+                        Context c = app();
+                        if (c != null) {
+                            ConfigStore.Config cfg = ConfigStore.load(c);
+                            if (sOffSeq < 0) sOffSeq = cfg.offSeq;
+                            boolean off = (cfg.offSeq != sOffSeq) || !cfg.enabled;
+                            if (off) {
+                                sOffSeq = cfg.offSeq;
+                                sStop = true;
+                                sPaused = false;
+                                LogOverlay.destroyPanel();
+                                LogOverlay.log(MainHook.TAG + " 收到关闭指令，已停发送并移除悬浮窗");
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    try {
+                        Thread.sleep(1500L);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        }, "blth-watch");
         t.setDaemon(true);
         t.start();
     }
@@ -202,6 +245,8 @@ public final class DanmakuTask {
 
     public static void install(ClassLoader cl) {
         sCl = cl;
+        sStop = false;
+        sPaused = false;
         installMedalProbe(cl);
         new Thread(new Runnable() {
             @Override
@@ -532,17 +577,6 @@ public final class DanmakuTask {
             ROOMS = DEFAULT_ROOMS;
         }
         SECOND_TEXT = false;
-        if (c.oneClick) {
-            // 一键模式：只发指定房（徐静雨），1 秒一条，内容就是秒数
-            ROOMS = new long[]{c.oneClickRoom};
-            FINAL_ROOMS = new long[]{c.oneClickRoom};
-            FINAL_ENABLED = true;
-            FINAL_INTERVAL_MS = 1000L;
-            PER_ROOM = 1;
-            SECOND_TEXT = true;
-            INTERVAL_MS = 1000L;
-            LogOverlay.log(MainHook.TAG + " 一键模式：" + c.oneClickRoom + " 每秒一条，内容=秒数");
-        }
         PER_ROOM = c.totalPerRoom();
         INTERVAL_MS = Math.max(200L, c.intervalMs);
         if (!c.finalRooms.isEmpty()) {
@@ -553,14 +587,19 @@ public final class DanmakuTask {
         SKIP_LIVE = c.skipLive;
         USE_PROGRESS = c.useProgress;
         FINAL_ENABLED = c.finalEnabled;
+
+        // 一键模式只是一个「档位」：这里临时改运行时参数，
+        // 绝不回写配置——关掉后用户原来的房间/间隔/文案原样恢复。
         if (c.oneClick) {
             ROOMS = new long[]{c.oneClickRoom};
             FINAL_ROOMS = new long[]{c.oneClickRoom};
-            FINAL_ENABLED = true;
-            FINAL_INTERVAL_MS = 1000L;
+            FINAL_ENABLED = false;   // 常驻循环不再叠加，避免一个房一秒发两条
             INTERVAL_MS = 1000L;
             PER_ROOM = 1;
+            USE_PROGRESS = false;    // 档位下不做当天去重，从第 1 秒直接开始
             SECOND_TEXT = true;
+            sSecond = 0;
+            LogOverlay.log(MainHook.TAG + " 一键档位：" + c.oneClickRoom + " 每秒一条 内容=秒数");
         }
         if (!c.texts.isEmpty()) {
             sTexts = new String[c.texts.size()];
