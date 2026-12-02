@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application
+        android:label="BLTH 弹幕模块"
+        android:hasCode="true"
+        android:allowBackup="false">
+
+        <!-- 配置界面（桌面图标） -->
+        <activity
+            android:name=".ConfigActivity"
+            android:label="BLTH 弹幕模块"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- 配置通道：B站进程 query 这里读配置 -->
+        <provider
+            android:name=".ConfigProvider"
+            android:authorities="com.blth.newdanmaku.config"
+            android:exported="true" />
+
+        <meta-data
+            android:name="xposedmodule"
+            android:value="true" />
+        <meta-data
+            android:name="xposeddescription"
+            android:value="B站直播弹幕自动化：自定义弹幕、按房发送、悬浮窗实时状态" />
+        <meta-data
+            android:name="xposedminversion"
+            android:value="82" />
+    </application>
+</manifest>

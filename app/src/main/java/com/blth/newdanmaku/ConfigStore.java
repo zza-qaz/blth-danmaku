@@ -1,0 +1,174 @@
+package com.blth.newdanmaku;
+
+import android.content.ContentResolver;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.net.Uri;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 配置读写。
+ * 模块 APK 进程（Activity/Provider）直接写自己的 SharedPreferences；
+ * B站进程通过 ContentProvider 读到同一份 JSON。
+ */
+public final class ConfigStore {
+
+    public static final String AUTHORITY = "com.blth.newdanmaku.config";
+    public static final Uri URI = Uri.parse("content://" + AUTHORITY + "/config");
+    public static final String SP = "blth_config";
+    public static final String KEY = "json";
+    public static final String COL = "json";
+
+    public static final String[] DEFAULT_TEXTS = {
+            "(｀・ω・´)", "(๑•̀ㅂ•́)و", "(´･ω･`)", "(・∀・)", "(￣▽￣)",
+            "(´∀｀)", "(｡･ω･｡)", "(≧▽≦)", "(´▽｀)", "(・ω・)"
+    };
+
+    private ConfigStore() {
+    }
+
+    /** ===== 配置模型 ===== */
+    public static final class Config {
+        public boolean enabled = true;
+        public List<String> texts = new ArrayList<String>();
+        public int perRoom = 10;
+        public int rounds = 1;          // 每房发几轮（每房总条数 = perRoom * rounds）
+        public long intervalMs = 1000L;
+        public boolean skipLive = true; // 开播中/状态查询失败 跳过
+        public boolean useProgress = true; // 当天发过的不再发
+        public boolean overlayOn = true;   // 直播间显示悬浮窗
+        public boolean finalEnabled = true;
+        public long finalRoom = 21669525L;
+        public long finalIntervalMs = 60000L;
+        public List<Long> rooms = new ArrayList<Long>();
+
+        public Config() {
+            for (String t : DEFAULT_TEXTS) texts.add(t);
+        }
+
+        public int totalPerRoom() {
+            return Math.max(1, perRoom) * Math.max(1, rounds);
+        }
+
+        public String toJson() {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("enabled", enabled);
+                JSONArray ta = new JSONArray();
+                for (String t : texts) ta.put(t);
+                o.put("texts", ta);
+                o.put("perRoom", perRoom);
+                o.put("rounds", rounds);
+                o.put("intervalMs", intervalMs);
+                o.put("skipLive", skipLive);
+                o.put("useProgress", useProgress);
+                o.put("overlayOn", overlayOn);
+                o.put("finalEnabled", finalEnabled);
+                o.put("finalRoom", finalRoom);
+                o.put("finalIntervalMs", finalIntervalMs);
+                JSONArray ra = new JSONArray();
+                for (Long r : rooms) ra.put(r.longValue());
+                o.put("rooms", ra);
+                return o.toString();
+            } catch (Throwable t) {
+                return "{}";
+            }
+        }
+
+        public static Config fromJson(String json) {
+            Config c = new Config();
+            if (json == null || json.length() == 0) return c;
+            try {
+                JSONObject o = new JSONObject(json);
+                c.enabled = o.optBoolean("enabled", true);
+                c.perRoom = o.optInt("perRoom", 10);
+                c.rounds = o.optInt("rounds", 1);
+                c.intervalMs = o.optLong("intervalMs", 1000L);
+                c.skipLive = o.optBoolean("skipLive", true);
+                c.useProgress = o.optBoolean("useProgress", true);
+                c.overlayOn = o.optBoolean("overlayOn", true);
+                c.finalEnabled = o.optBoolean("finalEnabled", true);
+                c.finalRoom = o.optLong("finalRoom", 21669525L);
+                c.finalIntervalMs = o.optLong("finalIntervalMs", 60000L);
+
+                JSONArray ta = o.optJSONArray("texts");
+                if (ta != null && ta.length() > 0) {
+                    c.texts.clear();
+                    for (int i = 0; i < ta.length(); i++) {
+                        String s = ta.optString(i, "");
+                        if (s != null && s.length() > 0) c.texts.add(s);
+                    }
+                }
+                JSONArray ra = o.optJSONArray("rooms");
+                if (ra != null) {
+                    c.rooms.clear();
+                    for (int i = 0; i < ra.length(); i++) {
+                        long v = ra.optLong(i, 0L);
+                        if (v > 0L && !c.rooms.contains(v)) c.rooms.add(v);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            return c;
+        }
+    }
+
+    /** 模块进程内直接读写（Activity / Provider 用） */
+    public static String readLocal(Context c) {
+        try {
+            return c.getSharedPreferences(SP, Context.MODE_PRIVATE).getString(KEY, null);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    public static void writeLocal(Context c, String json) {
+        try {
+            c.getSharedPreferences(SP, Context.MODE_PRIVATE)
+                    .edit().putString(KEY, json).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 任意进程都能用：优先走 ContentProvider，失败退回本进程 sp */
+    public static String readJson(Context c) {
+        if (c != null) {
+            try {
+                ContentResolver cr = c.getContentResolver();
+                Cursor cur = cr.query(URI, new String[]{COL}, null, null, null);
+                if (cur != null) {
+                    try {
+                        if (cur.moveToFirst()) {
+                            String s = cur.getString(0);
+                            if (s != null && s.length() > 0) return s;
+                        }
+                    } finally {
+                        cur.close();
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            try {
+                SharedPreferences sp = c.getSharedPreferences(SP, Context.MODE_PRIVATE);
+                String s = sp.getString(KEY, null);
+                if (s != null && s.length() > 0) return s;
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    public static Config load(Context c) {
+        Config cfg = Config.fromJson(readJson(c));
+        if (cfg.texts.isEmpty()) {
+            for (String t : DEFAULT_TEXTS) cfg.texts.add(t);
+        }
+        return cfg;
+    }
+}
