@@ -47,8 +47,7 @@ public class ConfigActivity extends Activity {
 
     private FrameLayout root;
     private LinearLayout column;
-    private HorizontalScrollView pager;
-    private LinearLayout pagerRow;
+    private SwipePager pager;
     private LinearLayout navbar;
     private final TextView[] tabs = new TextView[5];
     private int screenW = 1080;
@@ -88,17 +87,9 @@ public class ConfigActivity extends Activity {
         column.setOrientation(LinearLayout.VERTICAL);
         root.addView(column, match());
 
-        pager = new HorizontalScrollView(this);
-        pager.setHorizontalScrollBarEnabled(false);
-        pager.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        pager.setFillViewport(false);
+        pager = new SwipePager(this);
         column.addView(pager, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        pagerRow = new LinearLayout(this);
-        pagerRow.setOrientation(LinearLayout.HORIZONTAL);
-        pager.addView(pagerRow, new HorizontalScrollView.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         navbar = new LinearLayout(this);
         navbar.setOrientation(LinearLayout.HORIZONTAL);
@@ -117,7 +108,7 @@ public class ConfigActivity extends Activity {
             t.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    pager.smoothScrollTo(idx * screenW, 0);
+                    pager.setPage(idx, true);
                     setTab(idx);
                 }
             });
@@ -140,15 +131,11 @@ public class ConfigActivity extends Activity {
 
     /** 一次性构建 5 页，全部并排放进横向容器 */
     private void buildPages() {
-        pagerRow.addView(wrap(pageDanmaku()), pageLp());
-        pagerRow.addView(wrap(pageRooms()), pageLp());
-        pagerRow.addView(wrap(pageOverlay()), pageLp());
-        pagerRow.addView(wrap(pageMore()), pageLp());
-        pagerRow.addView(wrap(pageMine()), pageLp());
-    }
-
-    private LinearLayout.LayoutParams pageLp() {
-        return new LinearLayout.LayoutParams(screenW, ViewGroup.LayoutParams.MATCH_PARENT);
+        pager.addPage(wrap(pageDanmaku()));
+        pager.addPage(wrap(pageRooms()));
+        pager.addPage(wrap(pageOverlay()));
+        pager.addPage(wrap(pageMore()));
+        pager.addPage(wrap(pageMine()));
     }
 
     private View wrap(View page) {
@@ -160,24 +147,12 @@ public class ConfigActivity extends Activity {
         return sc;
     }
 
-    /** 松手后自动吸附到最近一页，并同步底部高亮 */
+    /** 翻页回调：底部高亮跟着走（跟手时就变） */
     private void setupSwipe() {
-        snapRunnable = new Runnable() {
+        pager.setOnPageChangeListener(new SwipePager.OnPageChangeListener() {
             @Override
-            public void run() {
-                int idx = Math.max(0, Math.min(4, Math.round(pager.getScrollX()
-                        / (float) screenW)));
-                pager.smoothScrollTo(idx * screenW, 0);
-                setTab(idx);
-            }
-        };
-        pager.setOnScrollChangeListener(new View.OnScrollChangeListener() {
-            @Override
-            public void onScrollChange(View v, int x, int y, int oldX, int oldY) {
-                int idx = Math.max(0, Math.min(4, Math.round(x / (float) screenW)));
-                setTab(idx);
-                snapHandler.removeCallbacks(snapRunnable);
-                snapHandler.postDelayed(snapRunnable, 280);
+            public void onPageSelected(int index) {
+                setTab(index);
             }
         });
     }
