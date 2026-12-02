@@ -20,7 +20,7 @@ import java.util.Random;
  */
 public class FloatingBg extends View {
 
-    private static final int LANES = 3;
+    private static final int LANES = 4;
     private static final long SHOW_MS = 9000L;
     private static final long FADE_MS = 800L;
 
@@ -68,7 +68,7 @@ public class FloatingBg extends View {
             l.imageIndex = i % bitmaps.length;
             l.bmp = bitmaps[l.imageIndex];
             l.scale = 0.94f + random.nextFloat() * 0.06f;
-            l.vx = (92 + random.nextInt(58)) * density * (random.nextBoolean() ? 1 : -1);
+            l.vx = (55 + random.nextInt(45)) * density * (random.nextBoolean() ? 1 : -1);
             l.x = random.nextFloat();
             l.phase = random.nextFloat() * 6.28f;
             l.sinceSwitch = (long) (random.nextFloat() * SHOW_MS * 0.6f);
@@ -84,7 +84,7 @@ public class FloatingBg extends View {
     /** 按跑道高度把图放到最大，保持原比例 */
     private void sizeOf(Lane l, float[] out) {
         float lh = laneHeight();
-        float max = lh * l.scale;
+        float max = Math.min(lh * 0.92f, getWidth() * 0.42f) * l.scale;
         float bw = l.bmp.getWidth();
         float bh = l.bmp.getHeight();
         float ratio = max / Math.max(bw, bh);
@@ -117,7 +117,7 @@ public class FloatingBg extends View {
                     l.imageIndex = (l.imageIndex + 1) % bitmaps.length;
                     l.bmp = bitmaps[l.imageIndex];
                     l.x = (float) (Math.random() * Math.max(1, w - 120));
-                    l.vx = (92 + random.nextInt(58)) * density
+                    l.vx = (55 + random.nextInt(45)) * density
                             * (random.nextBoolean() ? 1 : -1);
                     l.sinceSwitch = 0;
                     l.fadingOut = false;
@@ -145,8 +145,7 @@ public class FloatingBg extends View {
 
             float lh = laneHeight();
             float centerY = i * lh + (lh - ih) * 0.5f;
-            float amp = Math.max(0f, (lh - ih) * 0.3f);
-            float y = centerY + (float) Math.sin(t * 1.2f + l.phase) * amp;
+            float y = centerY;
 
             paint.setAlpha((int) (255 * 0.36f * l.alpha));
             dst.set(l.x, y, l.x + iw, y + ih);

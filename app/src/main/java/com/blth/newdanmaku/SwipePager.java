@@ -118,12 +118,12 @@ public class SwipePager extends ViewGroup {
             float rel = (i * w - scrollX) / (float) w;   // 0=当前页，+1=右边一页
             float abs = Math.min(1f, Math.abs(rel));
             float base = -scrollX;
-            float parallax = (rel > 0 ? -1f : 1f) * abs * 0.22f * w;
+            float parallax = (rel > 0 ? 1f : -1f) * abs * 0.22f * w;
             c.setTranslationX(base + parallax);
-            float scale = 1f - 0.07f * abs;
+            float scale = 1f - 0.06f * abs;
             c.setScaleX(scale);
             c.setScaleY(scale);
-            c.setAlpha(1f - 0.42f * abs);
+            c.setAlpha(1f - 0.55f * abs);
         }
     }
 
