@@ -54,7 +54,8 @@ public class ConfigActivity extends Activity {
     private Switch swGlass;
 
     private FrameLayout root;
-    private LinearLayout bodyBox, collapsedBar;
+    private LinearLayout bodyBox, powerRow;
+    private Switch swPower;
     private int bodyFullH = 0;
     private LinearLayout column;
     private SwipePager pager;
@@ -102,10 +103,11 @@ public class ConfigActivity extends Activity {
         column.setOrientation(LinearLayout.VERTICAL);
         root.addView(column, match());
 
-        collapsedBar = buildCollapsedBar();
-        column.addView(collapsedBar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        collapsedBar.setVisibility(View.GONE);
+        powerRow = buildPowerRow();
+        LinearLayout.LayoutParams prlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        prlp.setMargins(dp(12), dp(12), dp(12), 4);
+        column.addView(powerRow, prlp);
 
         bodyBox = new LinearLayout(this);
         bodyBox.setOrientation(LinearLayout.VERTICAL);
@@ -280,39 +282,76 @@ public class ConfigActivity extends Activity {
         collapseUi();
     }
 
-    /** 顶部那条「已关闭」收纳条 */
-    private LinearLayout buildCollapsedBar() {
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(18), dp(16), dp(18), dp(16));
-        bar.setBackground(round(0xFF151B22, dp(16)));
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.setMargins(dp(14), dp(14), dp(14), 0);
-        bar.setLayoutParams(blp);
+    /** 顶部总开关：一行卡片，右边一个系统开关（开发者选项那种） */
+    private LinearLayout buildPowerRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(16), dp(10), dp(8), dp(10));
+        row.setBackground(round(0xFF151B22, dp(16)));
 
-        View dot = new View(this);
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(0xFFEF4444);
-        d.setCornerRadius(dp(5));
-        dot.setBackground(d);
-        bar.addView(dot, new LinearLayout.LayoutParams(dp(10), dp(10)));
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView tv = text("模块已关闭 · 点这里展开", 13, 0xFFE8ECF1, true);
-        tv.setPadding(dp(10), 0, 0, 0);
-        bar.addView(tv, new LinearLayout.LayoutParams(0,
+        moduleDot = new View(this);
+        top.addView(moduleDot, new LinearLayout.LayoutParams(dp(9), dp(9)));
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(dp(10), 0, dp(6), 0);
+        TextView name = text("徐静雨 · 每秒一条", 14, 0xFFE8ECF1, true);
+        texts.addView(name);
+        tvModule = text("模块状态检测中…", 11, 0xFF8B96A5, false);
+        texts.addView(tvModule);
+        top.addView(texts, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView arrow = text("▸", 14, 0xFF8B96A5, false);
-        bar.addView(arrow);
-        bar.setOnClickListener(new View.OnClickListener() {
+        swPower = new Switch(this);
+        swPower.setChecked(ConfigStore.load(this).enabled);
+        swPower.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override
-            public void onClick(View v) {
-                expandUi();
+            public void onCheckedChanged(android.widget.CompoundButton b, boolean on) {
+                if (on) {
+                    turnOn();
+                } else {
+                    turnOff();
+                }
             }
         });
-        return bar;
+        top.addView(swPower);
+
+        row.addView(top);
+        return row;
+    }
+
+    /** 拨到开：进徐静雨档位 + 自动打开直播间 + 展开界面 */
+    private void turnOn() {
+        ConfigStore.Config cfg = ConfigStore.load(this);
+        cfg.enabled = true;
+        cfg.oneClick = true;
+        cfg.oneClickRoom = 21669525L;
+        cfg.overlayOn = true;
+        cfg.onSeq = cfg.onSeq + 1;   // 让 B站 进程重新开始发送
+        ConfigStore.writeJson(this, cfg.toJson());
+        if (bodyBox != null && bodyBox.getVisibility() != View.VISIBLE) expandUi();
+        if (!isModuleAlive()) {
+            toast("模块未启动：先在 LSPosed 里启用并勾选 B站，然后重启 B站");
+            return;
+        }
+        openLiveRoom();
+    }
+
+    /** 拨到关：停发送 + 摘悬浮窗 + 界面收起，只改运行态 */
+    private void turnOff() {
+        ConfigStore.Config cfg = ConfigStore.load(this);
+        cfg.enabled = false;
+        cfg.offSeq = cfg.offSeq + 1;
+        ConfigStore.writeJson(this, cfg.toJson());
+        if (tvModule != null) {
+            tvModule.setText("已关闭");
+            tvModule.setTextColor(0xFF8B96A5);
+        }
+        collapseUi();
     }
 
     /** 收纳：卡片从下往上依次压扁 → 整块高度收成 0 → 顶部只剩一条 */
@@ -399,7 +438,7 @@ public class ConfigActivity extends Activity {
     private void expandUi() {
         if (bodyBox == null) return;
         int target = bodyFullH > 0 ? bodyFullH : root.getHeight();
-        collapsedBar.animate().alpha(0f).setDuration(160).start();
+        if (collapsedBar != null) collapsedBar.animate().alpha(0f).setDuration(160).start();
         bodyBox.setVisibility(View.VISIBLE);
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) bodyBox.getLayoutParams();
         lp.weight = 0f;
@@ -426,8 +465,10 @@ public class ConfigActivity extends Activity {
                 p.height = 0;
                 p.weight = 1f;
                 bodyBox.setLayoutParams(p);
-                collapsedBar.setVisibility(View.GONE);
-                collapsedBar.setAlpha(1f);
+                if (collapsedBar != null) {
+                    collapsedBar.setVisibility(View.GONE);
+                    collapsedBar.setAlpha(1f);
+                }
                 animatePageIn(current);
             }
         });
@@ -439,58 +480,10 @@ public class ConfigActivity extends Activity {
         ConfigStore.Config c = ConfigStore.load(this);
         LinearLayout page = scrollPage();
 
-        LinearLayout cardTop = card();
-        LinearLayout statusRow = new LinearLayout(this);
-        statusRow.setOrientation(LinearLayout.HORIZONTAL);
-        statusRow.setGravity(Gravity.CENTER_VERTICAL);
-        moduleDot = new View(this);
-        statusRow.addView(moduleDot, new LinearLayout.LayoutParams(dp(10), dp(10)));
-        tvModule = text("模块状态检测中…", 12, 0xFFE8ECF1, false);
-        tvModule.setPadding(dp(8), 0, 0, 0);
-        statusRow.addView(tvModule);
-        cardTop.addView(statusRow);
-
-        Button oneClick = solidButton("一键：徐静雨直播间 每秒一条");
-        oneClick.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startOneClick();
-            }
-        });
-        cardTop.addView(oneClick);
-
-        TextView normal = ghostButton("恢复正常模式（停止只发这一个房）");
-        normal.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                ConfigStore.Config cfg = ConfigStore.load(ConfigActivity.this);
-                cfg.oneClick = false;
-                ConfigStore.writeJson(ConfigActivity.this, cfg.toJson());
-                toast("已退出徐静雨档位，回到你原来的房间/参数（重启 B站 生效）");
-            }
-        });
-        cardTop.addView(normal);
-        cardTop.addView(hint("点上面的按钮：自动打开 B站 徐静雨直播间，只在这个房发，1 秒一条，内容就是秒数"));
-
-        Button shutdown = solidButton("一键关闭模块（停止发送 + 收起来）");
-        shutdown.setBackground(round(0xFF6B1F1F, dp(12)));
-        shutdown.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                shutdownModule();
-            }
-        });
-        cardTop.addView(shutdown);
-        cardTop.addView(hint("点了会立刻停发送、移除悬浮窗，并把整个界面收纳成一个条；原来的房间和参数不会被改"));
-        page.addView(cardTop);
-        animIn(cardTop, 0);
-
         page.addView(text("弹幕群发", 18, 0xFFE8ECF1, true));
         page.addView(hint("打开 B站 后按顺序遍历房间发送；参数改完点最下方保存"));
 
         LinearLayout card1 = card();
-        swEnable = addSwitch(card1, "启用自动发送", c.enabled);
-        card1.addView(divider());
         card1.addView(label("弹幕内容"));
         card1.addView(hint("逐条添加，按顺序轮换；发满一遍后从头循环"));
         textRows = new LinearLayout(this);
@@ -672,6 +665,28 @@ public class ConfigActivity extends Activity {
         info.addView(text("BLTH 弹幕模块作者", 11, 0xFF8B96A5, false));
         authorRow.addView(info);
         card1.addView(authorRow);
+
+        Button exportLog = solidButton("导出日志（txt）");
+        exportLog.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                exportLogFile();
+            }
+        });
+        card.addView(exportLog);
+
+        Button clearLog = ghostButton("清空日志");
+        clearLog.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    getContentResolver().call(ConfigStore.URI, "clearlog", null, null);
+                } catch (Throwable ignore) {
+                }
+                toast("日志已清空");
+            }
+        });
+        card.addView(clearLog);
 
         Button gh = solidButton("打开 GitHub 仓库");
         gh.setOnClickListener(new View.OnClickListener() {
@@ -970,7 +985,7 @@ public class ConfigActivity extends Activity {
     private ConfigStore.Config collect() {
         ConfigStore.Config old = ConfigStore.load(this);
         ConfigStore.Config c = new ConfigStore.Config();
-        c.enabled = swEnable != null ? swEnable.isChecked() : old.enabled;
+        c.enabled = swPower != null ? swPower.isChecked() : old.enabled;
         c.skipLive = swSkipLive != null ? swSkipLive.isChecked() : old.skipLive;
         c.useProgress = swProgress != null ? swProgress.isChecked() : old.useProgress;
         c.finalEnabled = swFinal != null ? swFinal.isChecked() : old.finalEnabled;
@@ -1396,6 +1411,39 @@ public class ConfigActivity extends Activity {
             return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Throwable t) {
             return "?";
+        }
+    }
+
+    /** 从模块日志文件导出 txt，并弹系统分享 */
+    private void exportLogFile() {
+        String log = "";
+        try {
+            Bundle b = getContentResolver().call(ConfigStore.URI, "readlog", null, null);
+            if (b != null) log = b.getString("log");
+        } catch (Throwable ignore) {
+        }
+        if (log == null || log.trim().length() == 0) {
+            toast("还没有日志，先在 B站 里跑一会儿");
+            return;
+        }
+        try {
+            String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
+                    .format(new java.util.Date());
+            java.io.File dir = getExternalFilesDir(null);
+            if (dir == null) dir = getFilesDir();
+            java.io.File f = new java.io.File(dir, "BLTH-log-" + stamp + ".txt");
+            java.io.FileWriter w = new java.io.FileWriter(f, false);
+            w.write(log);
+            w.close();
+            toast("已保存：" + f.getAbsolutePath());
+            android.content.Intent it = new android.content.Intent(android.content.Intent.ACTION_SEND);
+            it.setType("text/plain");
+            it.putExtra(android.content.Intent.EXTRA_STREAM,
+                    android.net.Uri.fromFile(f));
+            it.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(android.content.Intent.createChooser(it, "导出日志"));
+        } catch (Throwable t) {
+            toast("导出失败：" + t);
         }
     }
 

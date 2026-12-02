@@ -80,6 +80,8 @@ public final class DanmakuTask {
     private static Set<String> sDone = new HashSet<String>();
 
     private static int sOffSeq = -1;
+    private static int sOnSeq = -1;
+    private static volatile boolean sRunning = false;
 
     /** 每 60 秒向模块 App 报一次到：App 用它判断模块是否真的被 LSPosed 加载 */
     public static void startPing() {
@@ -123,14 +125,26 @@ public final class DanmakuTask {
                         Context c = app();
                         if (c != null) {
                             ConfigStore.Config cfg = ConfigStore.load(c);
-                            if (sOffSeq < 0) sOffSeq = cfg.offSeq;
-                            boolean off = (cfg.offSeq != sOffSeq) || !cfg.enabled;
-                            if (off) {
+                            if (sOffSeq < 0) {
+                                sOffSeq = cfg.offSeq;
+                                sOnSeq = cfg.onSeq;
+                            }
+                            // 关闭指令：只影响「本次运行」，不动任何用户配置
+                            if (cfg.offSeq != sOffSeq) {
                                 sOffSeq = cfg.offSeq;
                                 sStop = true;
                                 sPaused = false;
                                 LogOverlay.destroyPanel();
-                                LogOverlay.log(MainHook.TAG + " 收到关闭指令，已停发送并移除悬浮窗");
+                                LogOverlay.log(MainHook.TAG + " 收到关闭指令，已停发送并摘掉悬浮窗");
+                            }
+                            // 开启指令：重新把任务和面板拉起来
+                            if (cfg.onSeq != sOnSeq) {
+                                sOnSeq = cfg.onSeq;
+                                sStop = false;
+                                sPaused = false;
+                                LogOverlay.revive(c);
+                                LogOverlay.log(MainHook.TAG + " 收到开启指令，重新开始发送");
+                                startRun(600L);
                             }
                         }
                     } catch (Throwable ignored) {
@@ -260,13 +274,20 @@ public final class DanmakuTask {
                 if (c != null) LogOverlay.init(c);
             }
         }).start();
+        startRun(START_DELAY_MS);
+    }
+
+    /** 可反复调用的运行入口：关闭后再开启不会重复跑 */
+    public static void startRun(final long delayMs) {
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    Thread.sleep(START_DELAY_MS);
+                    Thread.sleep(delayMs);
                 } catch (InterruptedException ignored) {
                 }
+                if (sRunning) return;
+                sRunning = true;
                 try {
                     Object client = XposedHelpers.newInstance(
                             XposedHelpers.findClass("okhttp3.OkHttpClient", sCl), new Object[0]);
@@ -289,6 +310,8 @@ public final class DanmakuTask {
                     LogOverlay.log(MainHook.TAG + " DanmakuTask 全量流程结束");
                 } catch (Throwable t) {
                     LogOverlay.log(MainHook.TAG + " DanmakuTask 失败: " + t);
+                } finally {
+                    sRunning = false;
                 }
             }
         }).start();
@@ -440,7 +463,10 @@ public final class DanmakuTask {
     private static boolean SECOND_TEXT = false;   // 文案 = 秒数
 
     private static synchronized String nextText() {
-        if (SECOND_TEXT) return String.valueOf(++sSecond);
+        if (SECOND_TEXT) {
+            // 徐静雨档位：弹幕内容 = 发送这一刻的当前时间
+            return new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
+        }
         String[] arr = sTexts != null && sTexts.length > 0 ? sTexts : TEXTS;
         String t = arr[sTextIdx % arr.length];
         sTextIdx++;
@@ -598,7 +624,6 @@ public final class DanmakuTask {
             PER_ROOM = 1;
             USE_PROGRESS = false;    // 档位下不做当天去重，从第 1 秒直接开始
             SECOND_TEXT = true;
-            sSecond = 0;
             LogOverlay.log(MainHook.TAG + " 一键档位：" + c.oneClickRoom + " 每秒一条 内容=秒数");
         }
         if (!c.texts.isEmpty()) {

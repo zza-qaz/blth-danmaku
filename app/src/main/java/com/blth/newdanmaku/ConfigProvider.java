@@ -14,6 +14,51 @@ import android.os.Bundle;
  */
 public class ConfigProvider extends ContentProvider {
 
+    private static final String LOG_NAME = "blth_log.txt";
+    private static final int LOG_MAX_LINES = 2000;
+
+    private static synchronized void appendLog(Context c, String line) {
+        try {
+            java.io.File f = new java.io.File(c.getFilesDir(), LOG_NAME);
+            java.io.FileWriter w = new java.io.FileWriter(f, true);
+            w.write(line);
+            w.write("\n");
+            w.close();
+            // 超长就从头裁掉一半，保持文件不乱涨
+            if (f.length() > 300000L) {
+                java.io.BufferedReader r = new java.io.BufferedReader(
+                        new java.io.FileReader(f));
+                java.util.List<String> all = new java.util.ArrayList<String>();
+                String l;
+                while ((l = r.readLine()) != null) all.add(l);
+                r.close();
+                int keep = Math.min(LOG_MAX_LINES, all.size() / 2);
+                java.io.FileWriter w2 = new java.io.FileWriter(f, false);
+                for (int i = all.size() - keep; i < all.size(); i++) {
+                    w2.write(all.get(i));
+                    w2.write("\n");
+                }
+                w2.close();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static String readLog(Context c) {
+        try {
+            java.io.File f = new java.io.File(c.getFilesDir(), LOG_NAME);
+            if (!f.exists()) return "";
+            StringBuilder sb = new StringBuilder();
+            java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f));
+            String l;
+            while ((l = r.readLine()) != null) sb.append(l).append('\n');
+            r.close();
+            return sb.toString();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
     @Override
     public boolean onCreate() {
         return true;
@@ -66,6 +111,16 @@ public class ConfigProvider extends ContentProvider {
                 c.getSharedPreferences("blth_alive", Context.MODE_PRIVATE)
                         .edit().putLong("ts", System.currentTimeMillis()).apply();
             }
+            b.putInt("ok", 1);
+        } else if ("log".equals(method)) {
+            // 模块把关键日志同步过来，App 里可导出 txt
+            String line = extras == null ? null : extras.getString("line");
+            if (c != null && line != null) appendLog(c, line);
+            b.putInt("ok", 1);
+        } else if ("readlog".equals(method)) {
+            b.putString("log", c == null ? "" : readLog(c));
+        } else if ("clearlog".equals(method)) {
+            if (c != null) new java.io.File(c.getFilesDir(), LOG_NAME).delete();
             b.putInt("ok", 1);
         } else if ("save".equals(method)) {
             String json = extras == null ? null : extras.getString(ConfigStore.COL);

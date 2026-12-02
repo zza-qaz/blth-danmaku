@@ -17,8 +17,13 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import android.os.Bundle;
+
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 import de.robv.android.xposed.XposedBridge;
 
@@ -296,6 +301,23 @@ public final class LogOverlay {
     public static void log(String msg) {
         XposedBridge.log(msg);
         if (!keyInfo(msg)) return;
+        // 同步一份到 App 进程的日志文件，App 里可直接导出，不用去 LSPosed 翻
+        final String line = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+                .format(new Date()) + "  " + msg;
+        final Context c = sCtx;
+        if (c != null) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Bundle b = new Bundle();
+                        b.putString("line", line);
+                        c.getContentResolver().call(ConfigStore.URI, "log", null, b);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }).start();
+        }
         synchronized (LOCK) {
             LINES.add(msg);
             while (LINES.size() > MAX_LIST) LINES.remove(0);
@@ -363,18 +385,28 @@ public final class LogOverlay {
         new Thread(new Runnable() {
             @Override
             public void run() {
+                // 只发「本次关闭」信号，绝不改用户的任何配置
                 try {
                     ConfigStore.Config c = ConfigStore.load(ctx);
-                    c.enabled = false;
-                    c.overlayOn = false;
-                    c.finalEnabled = false;
-                    c.oneClick = false;
                     c.offSeq = c.offSeq + 1;
                     ConfigStore.writeJson(ctx, c.toJson());
                 } catch (Throwable ignored) {
                 }
             }
         }, "blth-shutdown").start();
+    }
+
+    /** 收到开启指令：把面板重新挂回来 */
+    public static void revive(final Context ctx) {
+        sKilled = false;
+        sVisible = true;
+        post(new Runnable() {
+            @Override
+            public void run() {
+                if (sRoot != null) return;
+                init(ctx);
+            }
+        });
     }
 
     /** 真正把悬浮窗从 WindowManager 上摘掉（不是隐藏），必须在主线程 */

@@ -54,6 +54,7 @@ public final class ConfigStore {
         public boolean oneClick = false;      // 一键徐静雨模式：只发这一个房、每秒一条、内容=秒数
         public long oneClickRoom = 21669525L;
         public boolean glass = true;   // 玻璃效果（真磨砂：窗口背景模糊 + 半透卡片）
+        public int onSeq = 0;      // 点「开」时 +1，B站 进程见到新值就重新开始发送
         public int offSeq = 0;     // 点「一键关闭」时 +1，B站 进程见到新值就停任务并销毁悬浮窗
         public int clearSeq = 0;   // 「我的」页点清空记录时 +1，B站 进程见到新值就清进度
 
@@ -95,6 +96,7 @@ public final class ConfigStore {
                 o.put("glass", glass);
                 o.put("clearSeq", clearSeq);
                 o.put("offSeq", offSeq);
+                o.put("onSeq", onSeq);
                 return o.toString();
             } catch (Throwable t) {
                 return "{}";
@@ -123,6 +125,7 @@ public final class ConfigStore {
                 c.glass = o.optBoolean("glass", true);
                 c.clearSeq = o.optInt("clearSeq", 0);
                 c.offSeq = o.optInt("offSeq", 0);
+                c.onSeq = o.optInt("onSeq", 0);
                 JSONArray fa = o.optJSONArray("finalRooms");
                 if (fa != null && fa.length() > 0) {
                     c.finalRooms.clear();
