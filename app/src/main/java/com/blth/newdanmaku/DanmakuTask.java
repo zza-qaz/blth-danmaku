@@ -460,12 +460,20 @@ public final class DanmakuTask {
 
     private static int sTextIdx = 0;
     private static int sSecond = 0;
-    private static boolean SECOND_TEXT = false;   // 文案 = 秒数
+    private static boolean SECOND_TEXT = false;   // 一键档位：文案不用固定列表
+    private static String ONE_MODE = "seq";        // seq / time / custom
+    private static String ONE_CUSTOM = "";
+    private static int sSeq = 0;
 
     private static synchronized String nextText() {
         if (SECOND_TEXT) {
-            // 徐静雨档位：弹幕内容 = 发送这一刻的当前时间
-            return new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
+            if ("time".equals(ONE_MODE)) {
+                return new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
+            }
+            if ("custom".equals(ONE_MODE)) {
+                return ONE_CUSTOM == null || ONE_CUSTOM.length() == 0 ? "1" : ONE_CUSTOM;
+            }
+            return String.valueOf(++sSeq);   // 1,2,3,4… 每秒叠加
         }
         String[] arr = sTexts != null && sTexts.length > 0 ? sTexts : TEXTS;
         String t = arr[sTextIdx % arr.length];
@@ -624,6 +632,9 @@ public final class DanmakuTask {
             PER_ROOM = 1;
             USE_PROGRESS = false;    // 档位下不做当天去重，从第 1 秒直接开始
             SECOND_TEXT = true;
+            ONE_MODE = c.oneClickMode;
+            ONE_CUSTOM = c.oneClickCustom;
+            sSeq = 0;
             LogOverlay.log(MainHook.TAG + " 一键档位：" + c.oneClickRoom + " 每秒一条 内容=秒数");
         }
         if (!c.texts.isEmpty()) {

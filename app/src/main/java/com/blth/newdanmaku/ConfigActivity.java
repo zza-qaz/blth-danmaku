@@ -57,13 +57,18 @@ public class ConfigActivity extends Activity {
     private LinearLayout bodyBox, powerRow;
     private Switch swPower;
     private boolean syncingSwitch = false;
+
+    // 徐静雨页
+    private String xuMode = "seq";
+    private EditText etXuCustom;
+    private TextView tvXuMode1, tvXuMode2, tvXuMode3, tvXuState;
     private int bodyFullH = 0;
     private LinearLayout column;
     private SwipePager pager;
     private FrameLayout navbar;
     private LinearLayout navbarRow;
     private View tabPill;
-    private final TextView[] tabs = new TextView[5];
+    private final TextView[] tabs = new TextView[6];
     private int screenW = 1080;
     private int current = 0;
     private final Handler snapHandler = new Handler();
@@ -129,7 +134,7 @@ public class ConfigActivity extends Activity {
         tabPill = new View(this);
         tabPill.setBackground(round(0x33FFFFFF, dp(18)));
         FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
-                screenW / 5 - dp(26), dp(40), Gravity.LEFT | Gravity.CENTER_VERTICAL);
+                screenW / 6 - dp(26), dp(40), Gravity.LEFT | Gravity.CENTER_VERTICAL);
         plp.leftMargin = dp(13);
         navbar.addView(tabPill, plp);
 
@@ -138,7 +143,7 @@ public class ConfigActivity extends Activity {
         navbar.addView(navbarRow, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        String[] names = {"弹幕", "房间", "悬浮窗", "更多", "我的"};
+        String[] names = {"弹幕", "徐静雨", "房间", "悬浮窗", "更多", "我的"};
         for (int i = 0; i < names.length; i++) {
             final int idx = i;
             TextView t = new TextView(this);
@@ -173,6 +178,7 @@ public class ConfigActivity extends Activity {
     /** 一次性构建 5 页，全部并排放进横向容器 */
     private void buildPages() {
         pager.addPage(wrap(pageDanmaku()));
+        pager.addPage(wrap(pageXu()));
         pager.addPage(wrap(pageRooms()));
         pager.addPage(wrap(pageOverlay()));
         pager.addPage(wrap(pageMore()));
@@ -217,7 +223,7 @@ public class ConfigActivity extends Activity {
             g.setColor(rgb | 0x33000000);
             g.setCornerRadius(dp(18));
             tabPill.setBackground(g);
-            tabPill.animate().translationX(idx * (screenW / 5f))
+            tabPill.animate().translationX(idx * (screenW / 6f))
                     .setDuration(260)
                     .setInterpolator(new DecelerateInterpolator(2f))
                     .start();
@@ -326,21 +332,20 @@ public class ConfigActivity extends Activity {
         return row;
     }
 
-    /** 拨到开：进徐静雨档位 + 自动打开直播间 + 展开界面 */
+    /** 拨到开：总电源打开，模块按当前设置开始发送 */
     private void turnOn() {
         ConfigStore.Config cfg = ConfigStore.load(this);
         cfg.enabled = true;
-        cfg.oneClick = true;
-        cfg.oneClickRoom = 21669525L;
-        cfg.overlayOn = true;
         cfg.onSeq = cfg.onSeq + 1;   // 让 B站 进程重新开始发送
         ConfigStore.writeJson(this, cfg.toJson());
         if (bodyBox != null && bodyBox.getVisibility() != View.VISIBLE) expandUi();
+        if (tvModule != null) {
+            tvModule.setText(isModuleAlive() ? "运行中" : "等待 B站 启动");
+            tvModule.setTextColor(isModuleAlive() ? 0xFF22C55E : 0xFFFBBF24);
+        }
         if (!isModuleAlive()) {
             toast("模块未启动：先在 LSPosed 里启用并勾选 B站，然后重启 B站");
-            return;
         }
-        openLiveRoom();
     }
 
     /** 拨到关：停发送 + 摘悬浮窗 + 界面收起，只改运行态 */
@@ -470,6 +475,164 @@ public class ConfigActivity extends Activity {
             }
         });
         va.start();
+    }
+
+
+    /** ===== 页 2：徐静雨每秒一条 ===== */
+    private View pageXu() {
+        ConfigStore.Config c = ConfigStore.load(this);
+        xuMode = c.oneClickMode;
+        LinearLayout page = scrollPage();
+
+        LinearLayout cardA = card();
+        cardA.addView(label("徐静雨直播间"));
+        cardA.addView(hint("房间 21669525 · 只发这一个房 · 每秒一条"));
+        Button go = solidButton("打开直播间");
+        go.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openLiveRoom();
+            }
+        });
+        cardA.addView(go);
+        page.addView(cardA);
+        animIn(cardA, 0);
+
+        LinearLayout cardB = card();
+        cardB.addView(label("发送内容"));
+        cardB.addView(hint("每秒一条，内容按下面选的方式生成"));
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        chips.setPadding(0, dp(4), 0, dp(8));
+        tvXuMode1 = chip("1 2 3 递增");
+        tvXuMode2 = chip("当前时间");
+        tvXuMode3 = chip("自定义");
+        chips.addView(tvXuMode1, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        chips.addView(tvXuMode2, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        chips.addView(tvXuMode3, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        cardB.addView(chips);
+
+        etXuCustom = input(cardB, "自定义内容（选「自定义」后才用）", false);
+        etXuCustom.setText(c.oneClickCustom);
+        cardB.addView(hint("预设里：递增=1、2、3…每秒加一；当前时间=HH:mm:ss"));
+        page.addView(cardB);
+        animIn(cardB, 1);
+
+        LinearLayout cardC = card();
+        tvXuState = text(c.oneClick ? "状态：发送中" : "状态：未开启", 12,
+                c.oneClick ? 0xFF22C55E : 0xFF8B96A5, false);
+        cardC.addView(tvXuState);
+        Button start = solidButton("开始 · 每秒一条");
+        start.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startXu();
+            }
+        });
+        cardC.addView(start);
+        TextView stop = ghostButton("停止");
+        stop.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                stopXu();
+            }
+        });
+        cardC.addView(stop);
+        page.addView(cardC);
+        animIn(cardC, 2);
+
+        tvXuMode1.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                xuMode = "seq";
+                refreshChips();
+            }
+        });
+        tvXuMode2.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                xuMode = "time";
+                refreshChips();
+            }
+        });
+        tvXuMode3.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                xuMode = "custom";
+                refreshChips();
+            }
+        });
+        refreshChips();
+        return page;
+    }
+
+    private TextView chip(String s) {
+        TextView t = text(s, 12, 0xFFE8ECF1, false);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(8), dp(9), dp(8), dp(9));
+        t.setBackground(round(0xFF11161C, dp(10)));
+        return t;
+    }
+
+    private void refreshChips() {
+        TextView[] all = {tvXuMode1, tvXuMode2, tvXuMode3};
+        String[] keys = {"seq", "time", "custom"};
+        for (int i = 0; i < all.length; i++) {
+            if (all[i] == null) continue;
+            boolean on = keys[i].equals(xuMode);
+            all[i].setTextColor(on ? 0xFFFFFFFF : 0xFF8B96A5);
+            all[i].setBackground(round(on ? (accent & 0x00FFFFFF) | 0xEE000000 : 0xFF11161C,
+                    dp(10)));
+        }
+        if (etXuCustom != null) {
+            etXuCustom.setVisibility("custom".equals(xuMode) ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    /** 开始：进入徐静雨档位（只发这一个房，每秒一条） */
+    private void startXu() {
+        ConfigStore.Config cfg = ConfigStore.load(this);
+        cfg.enabled = true;
+        cfg.oneClick = true;
+        cfg.oneClickRoom = 21669525L;
+        cfg.oneClickMode = xuMode;
+        if (etXuCustom != null) {
+            String t = etXuCustom.getText().toString().trim();
+            cfg.oneClickCustom = t.length() == 0 ? "来了" : t;
+        }
+        cfg.onSeq = cfg.onSeq + 1;
+        ConfigStore.writeJson(this, cfg.toJson());
+        if (tvXuState != null) {
+            tvXuState.setText("状态：发送中");
+            tvXuState.setTextColor(0xFF22C55E);
+        }
+        syncingSwitch = true;
+        if (swPower != null) swPower.setChecked(true);
+        syncingSwitch = false;
+        if (!isModuleAlive()) {
+            toast("模块未启动：先在 LSPosed 里启用并勾选 B站");
+            return;
+        }
+        openLiveRoom();
+    }
+
+    /** 停止：退出档位，整个模块也不再发 */
+    private void stopXu() {
+        ConfigStore.Config cfg = ConfigStore.load(this);
+        cfg.oneClick = false;
+        cfg.enabled = false;
+        cfg.offSeq = cfg.offSeq + 1;
+        ConfigStore.writeJson(this, cfg.toJson());
+        if (tvXuState != null) {
+            tvXuState.setText("状态：未开启");
+            tvXuState.setTextColor(0xFF8B96A5);
+        }
+        syncingSwitch = true;
+        if (swPower != null) swPower.setChecked(false);
+        syncingSwitch = false;
     }
 
     /** ===== 页 1：弹幕 ===== */

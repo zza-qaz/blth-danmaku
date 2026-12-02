@@ -53,6 +53,8 @@ public final class ConfigStore {
         public List<Long> rooms = new ArrayList<Long>();
         public boolean oneClick = false;      // 一键徐静雨模式：只发这一个房、每秒一条、内容=秒数
         public long oneClickRoom = 21669525L;
+        public String oneClickMode = "seq";     // seq=1,2,3递增 / time=当前时间 / custom=自定义
+        public String oneClickCustom = "来了";
         public boolean glass = true;   // 玻璃效果（真磨砂：窗口背景模糊 + 半透卡片）
         public int onSeq = 0;      // 点「开」时 +1，B站 进程见到新值就重新开始发送
         public int offSeq = 0;     // 点「一键关闭」时 +1，B站 进程见到新值就停任务并销毁悬浮窗
@@ -93,6 +95,8 @@ public final class ConfigStore {
                 o.put("rooms", ra);
                 o.put("oneClick", oneClick);
                 o.put("oneClickRoom", oneClickRoom);
+                o.put("oneClickMode", oneClickMode);
+                o.put("oneClickCustom", oneClickCustom);
                 o.put("glass", glass);
                 o.put("clearSeq", clearSeq);
                 o.put("offSeq", offSeq);
@@ -122,6 +126,8 @@ public final class ConfigStore {
                 c.bgUri = o.optString("bgUri", "");
                 c.oneClick = o.optBoolean("oneClick", false);
                 c.oneClickRoom = o.optLong("oneClickRoom", 21669525L);
+                c.oneClickMode = o.optString("oneClickMode", "seq");
+                c.oneClickCustom = o.optString("oneClickCustom", "来了");
                 c.glass = o.optBoolean("glass", true);
                 c.clearSeq = o.optInt("clearSeq", 0);
                 c.offSeq = o.optInt("offSeq", 0);
