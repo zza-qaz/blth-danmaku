@@ -1,10 +1,5 @@
 package com.blth.newdanmaku;
 
-import android.animation.ValueAnimator;
-import androidx.appcompat.app.AppCompatActivity;
-import com.google.android.material.button.MaterialButton;
-import com.google.android.material.materialswitch.MaterialSwitch;
-
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -22,7 +17,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.Button;
-import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -45,7 +39,7 @@ import java.util.Locale;
  * 主界面：可左右滑动的 5 页（弹幕 / 房间 / 悬浮窗 / 更多 / 我的），
  * 背景有浮动图片，卡片依次浮入。
  */
-public class ConfigActivity extends AppCompatActivity {
+public class ConfigActivity extends Activity {
 
     private static final String GITHUB = "https://github.com/zza-qaz/blth-danmaku";
     private static final String KEYWORD = "雨说体育徐静雨";
@@ -53,11 +47,15 @@ public class ConfigActivity extends AppCompatActivity {
     private int accent = 0xFF3B82F6;
     private int bgColor = 0xFF0E1116;
     private String bgUri = "";
+    private boolean glassOn = true;
+    private Switch swGlass;
 
     private FrameLayout root;
     private LinearLayout column;
     private SwipePager pager;
-    private LinearLayout navbar;
+    private FrameLayout navbar;
+    private LinearLayout navbarRow;
+    private View tabPill;
     private final TextView[] tabs = new TextView[5];
     private int screenW = 1080;
     private int current = 0;
@@ -65,7 +63,7 @@ public class ConfigActivity extends AppCompatActivity {
     private Runnable snapRunnable;
 
     // 弹幕页
-    private CompoundButton swEnable, swSkipLive, swProgress, swFinal;
+    private Switch swEnable, swSkipLive, swProgress, swFinal;
     private LinearLayout textRows;
     private final List<EditText> textEdits = new ArrayList<EditText>();
     private EditText etPerRoom, etRounds, etIntervalSec, etFinalIntervalSec, etFinalRooms;
@@ -75,7 +73,7 @@ public class ConfigActivity extends AppCompatActivity {
     private EditText etRooms;
 
     // 悬浮窗页
-    private CompoundButton swOverlay;
+    private Switch swOverlay;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -84,6 +82,7 @@ public class ConfigActivity extends AppCompatActivity {
         accent = c.accentColor;
         bgColor = c.bgColor;
         bgUri = c.bgUri;
+        glassOn = c.glass;
         screenW = getResources().getDisplayMetrics().widthPixels;
 
         getWindow().setStatusBarColor(bgColor);
@@ -101,12 +100,23 @@ public class ConfigActivity extends AppCompatActivity {
         column.addView(pager, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        navbar = new LinearLayout(this);
-        navbar.setOrientation(LinearLayout.HORIZONTAL);
+        navbar = new FrameLayout(this);
         navbar.setBackgroundColor(0xF2141A21);
         navbar.setPadding(0, dp(6), 0, dp(6));
         column.addView(navbar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
+
+        tabPill = new View(this);
+        tabPill.setBackground(round(0x33FFFFFF, dp(18)));
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
+                screenW / 5 - dp(26), dp(40), Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        plp.leftMargin = dp(13);
+        navbar.addView(tabPill, plp);
+
+        navbarRow = new LinearLayout(this);
+        navbarRow.setOrientation(LinearLayout.HORIZONTAL);
+        navbar.addView(navbarRow, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         String[] names = {"弹幕", "房间", "悬浮窗", "更多", "我的"};
         for (int i = 0; i < names.length; i++) {
@@ -123,7 +133,7 @@ public class ConfigActivity extends AppCompatActivity {
                 }
             });
             tabs[i] = t;
-            navbar.addView(t, new LinearLayout.LayoutParams(0,
+            navbarRow.addView(t, new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         }
 
@@ -132,6 +142,7 @@ public class ConfigActivity extends AppCompatActivity {
         setTab(0);
         setContentView(root);
         applyBackground();
+        applyGlass();
     }
 
     private FrameLayout.LayoutParams match() {
@@ -174,8 +185,44 @@ public class ConfigActivity extends AppCompatActivity {
         for (int i = 0; i < tabs.length; i++) {
             tabs[i].setTextColor(i == idx ? accent : 0xFF6B7684);
             tabs[i].setTypeface(i == idx ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            tabs[i].animate().scaleX(i == idx ? 1.08f : 1f)
-                    .scaleY(i == idx ? 1.08f : 1f).setDuration(160).start();
+            tabs[i].animate().scaleX(i == idx ? 1.09f : 1f)
+                    .scaleY(i == idx ? 1.09f : 1f).setDuration(180)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator(1.4f))
+                    .start();
+        }
+        if (tabPill != null) {
+            android.graphics.drawable.GradientDrawable g =
+                    new android.graphics.drawable.GradientDrawable();
+            int rgb = accent & 0x00FFFFFF;
+            g.setColor(rgb | 0x33000000);
+            g.setCornerRadius(dp(18));
+            tabPill.setBackground(g);
+            tabPill.animate().translationX(idx * (screenW / 5f))
+                    .setDuration(260)
+                    .setInterpolator(new DecelerateInterpolator(2f))
+                    .start();
+        }
+        animatePageIn(idx);
+    }
+
+    /** 切页时当前页内容依次浮起来，避免"啪"一下整页出现 */
+    private void animatePageIn(int idx) {
+        View page = pager.getChildCount() > idx ? pager.getChildAt(idx) : null;
+        if (page == null) return;
+        View content = page instanceof ScrollView ? ((ScrollView) page).getChildAt(0) : page;
+        if (!(content instanceof LinearLayout)) return;
+        LinearLayout box = (LinearLayout) content;
+        for (int i = 0; i < box.getChildCount(); i++) {
+            View c = box.getChildAt(i);
+            c.setAlpha(0f);
+            c.setTranslationY(dp(18));
+            c.setScaleX(0.98f);
+            c.setScaleY(0.98f);
+            c.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+                    .setStartDelay(i * 55L)
+                    .setDuration(320)
+                    .setInterpolator(new DecelerateInterpolator(1.8f))
+                    .start();
         }
     }
 
@@ -424,6 +471,8 @@ public class ConfigActivity extends AppCompatActivity {
                 0xFF0B1020, 0xFF12100E};
         card2.addView(colorGrid(bgsColors, false));
 
+        card2.addView(label("玻璃效果"));
+        swGlass = addSwitch(card2, "液态玻璃（背景模糊 + 半透卡片）", glassOn);
 
         Button pick = solidButton("从相册选背景图");
         pick.setOnClickListener(new View.OnClickListener() {
@@ -544,7 +593,8 @@ public class ConfigActivity extends AppCompatActivity {
                     v.animate().scaleX(1.15f).scaleY(1.15f).setDuration(120).start();
                 } else if (e.getAction() == android.view.MotionEvent.ACTION_UP
                         || e.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(300)
+                            .setInterpolator(new android.view.animation.OvershootInterpolator(1.1f)).start();
                 }
                 return false;
             }
@@ -594,7 +644,8 @@ public class ConfigActivity extends AppCompatActivity {
                         .withEndAction(new Runnable() {
                             @Override
                             public void run() {
-                                v.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                                v.animate().scaleX(1f).scaleY(1f).setDuration(300)
+                            .setInterpolator(new android.view.animation.OvershootInterpolator(1.1f)).start();
                             }
                         }).start();
                 ConfigStore.Config c = collect();
@@ -671,6 +722,7 @@ public class ConfigActivity extends AppCompatActivity {
         c.accentColor = accent;
         c.bgUri = bgUri;
         c.bgColor = bgColor;
+        c.glass = swGlass != null ? swGlass.isChecked() : old.glass;
         c.clearSeq = old.clearSeq;
         return c;
     }
@@ -741,7 +793,12 @@ public class ConfigActivity extends AppCompatActivity {
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(round(0xE61A1F27, dp(14)));
+        GradientDrawable gd = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{glassOn ? 0xCC20262F : 0xE61A1F27, glassOn ? 0xB31A1F27 : 0xE61A1F27});
+        gd.setCornerRadius(dp(18));
+        gd.setStroke(dp(1), glassOn ? 0x33FFFFFF : 0x00000000);
+        c.setBackground(gd);
         c.setPadding(dp(14), dp(14), dp(14), dp(14));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -829,8 +886,8 @@ public class ConfigActivity extends AppCompatActivity {
         return e;
     }
 
-    private CompoundButton addSwitch(LinearLayout parent, String s, boolean checked) {
-        MaterialSwitch sw = new MaterialSwitch(this);
+    private Switch addSwitch(LinearLayout parent, String s, boolean checked) {
+        Switch sw = new Switch(this);
         sw.setText(s);
         sw.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         sw.setTextColor(0xFFE8ECF1);
@@ -841,17 +898,26 @@ public class ConfigActivity extends AppCompatActivity {
     }
 
     private Button solidButton(String s) {
-        MaterialButton b = new MaterialButton(this);
+        Button b = new Button(this);
         b.setText(s);
         b.setAllCaps(false);
         b.setTextColor(Color.WHITE);
-        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));
-        b.setCornerRadius(dp(12));
-        b.setInsetTop(0);
-        b.setInsetBottom(0);
-        b.setStateListAnimator(null);
+        b.setBackground(round(accent, dp(10)));
+        b.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, android.view.MotionEvent e) {
+                if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                    v.animate().scaleX(0.97f).scaleY(0.97f).setDuration(100).start();
+                } else if (e.getAction() == android.view.MotionEvent.ACTION_UP
+                        || e.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(300)
+                            .setInterpolator(new android.view.animation.OvershootInterpolator(1.1f)).start();
+                }
+                return false;
+            }
+        });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
         lp.topMargin = dp(8);
         b.setLayoutParams(lp);
         return b;
@@ -877,6 +943,21 @@ public class ConfigActivity extends AppCompatActivity {
         d.setColor(color);
         d.setCornerRadius(radius);
         return d;
+    }
+
+    /** 真磨砂：窗口背景加模糊（Android 12+），配合半透卡片 */
+    private void applyGlass() {
+        try {
+            android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+            if (glassOn && android.os.Build.VERSION.SDK_INT >= 31) {
+                lp.flags |= android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+                lp.setBlurBehindRadius((int) (28 * getResources().getDisplayMetrics().density / 1.5f));
+            } else {
+                lp.flags &= ~android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+            }
+            getWindow().setAttributes(lp);
+        } catch (Throwable ignored) {
+        }
     }
 
     /** 12 色网格：6 个一行，两行 */
@@ -971,7 +1052,8 @@ public class ConfigActivity extends AppCompatActivity {
             } catch (Throwable ignore) {
             }
         }
-        root.setBackgroundColor(bgColor);
+        root.setBackgroundColor(glassOn
+                ? ((bgColor & 0x00FFFFFF) | 0xD9000000) : bgColor);
     }
 
     private String fmtSec(long ms) {
