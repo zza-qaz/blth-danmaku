@@ -33,6 +33,7 @@ public class SwipePager extends ViewGroup {
     private boolean horizontalDrag = false;   // 只有判定为横向手势才动页面
     private float dragDx = 0f;                // 本次横向累计位移
     private int pageCount = 0;
+    private boolean swipeEnabled = true;   // 关掉后只能用底部 Tab 切页，手势一律不接
 
     public SwipePager(Context c) {
         super(c);
@@ -52,6 +53,10 @@ public class SwipePager extends ViewGroup {
         minFlingVelocity = vc.getScaledMinimumFlingVelocity() * 2;
         setClipChildren(true);
         setLayerType(LAYER_TYPE_HARDWARE, null);
+    }
+
+    public void setSwipeEnabled(boolean enabled) {
+        swipeEnabled = enabled;
     }
 
     public void setOnPageChangeListener(OnPageChangeListener l) {
@@ -131,7 +136,7 @@ public class SwipePager extends ViewGroup {
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
-        if (pageCount <= 1) return false;
+        if (!swipeEnabled || pageCount <= 1) return false;
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 downX = lastX = ev.getX();
@@ -165,6 +170,7 @@ public class SwipePager extends ViewGroup {
 
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
+        if (!swipeEnabled) return false;
         int w = getWidth();
         int maxX = Math.max(0, (pageCount - 1) * w);
         if (tracker == null) tracker = VelocityTracker.obtain();

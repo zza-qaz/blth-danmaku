@@ -91,6 +91,7 @@ public class ConfigActivity extends Activity {
         root.addView(column, match());
 
         pager = new SwipePager(this);
+        pager.setSwipeEnabled(false);
         column.addView(pager, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
