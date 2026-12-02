@@ -49,7 +49,7 @@ public final class DanmakuTask {
     private static long[] ROOMS = DEFAULT_ROOMS;
     private static long INTERVAL_MS = 1000L;
     private static int PER_ROOM = 10;
-    private static long FINAL_ROOM = 21669525L;
+    private static long[] FINAL_ROOMS = new long[]{21669525L};
     private static long FINAL_INTERVAL_MS = 60000L;
     private static boolean SKIP_LIVE = true;
     private static boolean USE_PROGRESS = true;
@@ -506,7 +506,10 @@ public final class DanmakuTask {
         }
         PER_ROOM = c.totalPerRoom();
         INTERVAL_MS = Math.max(200L, c.intervalMs);
-        FINAL_ROOM = c.finalRoom;
+        if (!c.finalRooms.isEmpty()) {
+            FINAL_ROOMS = new long[c.finalRooms.size()];
+            for (int i = 0; i < FINAL_ROOMS.length; i++) FINAL_ROOMS[i] = c.finalRooms.get(i);
+        }
         FINAL_INTERVAL_MS = Math.max(1000L, c.finalIntervalMs);
         SKIP_LIVE = c.skipLive;
         USE_PROGRESS = c.useProgress;
@@ -612,18 +615,25 @@ public final class DanmakuTask {
             LogOverlay.log(MainHook.TAG + " 全量结束 成功条数=" + totalOk + " 常驻已关闭");
             return;
         }
-        LogOverlay.log(MainHook.TAG + " 全量结束 成功条数=" + totalOk + " 开始常驻房间"
-                + FINAL_ROOM + " 每" + (FINAL_INTERVAL_MS / 1000L) + "秒一条 无限");
+        LogOverlay.log(MainHook.TAG + " 全量结束 成功条数=" + totalOk + " 开始常驻 "
+                + FINAL_ROOMS.length + "个房 每" + (FINAL_INTERVAL_MS / 1000L) + "秒一条 无限");
         int round = 0;
         while (!sStop) {
-            round++;
-            try {
-                Thread.sleep(FINAL_INTERVAL_MS);
-            } catch (InterruptedException ignored) {
+            for (long room : FINAL_ROOMS) {
+                if (sStop) break;
+                waitIfPaused();
+                round++;
+                try {
+                    Thread.sleep(FINAL_INTERVAL_MS);
+                } catch (InterruptedException ignored) {
+                }
+                String text = nextText();
+                int code = sendCode(client, newCall, room, text);
+                LogOverlay.setRoom(room, "", 0);
+                LogOverlay.progress(round, 0, text);
+                LogOverlay.log(MainHook.TAG + " 常驻 房间" + room + " 第" + round
+                        + "条 msg=" + text + " code=" + code);
             }
-            String text = nextText();
-            int code = sendCode(client, newCall, FINAL_ROOM, text);
-            LogOverlay.log(MainHook.TAG + " 常驻第" + round + "条 msg=" + text + " code=" + code);
         }
     }
 

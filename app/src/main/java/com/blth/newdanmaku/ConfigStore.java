@@ -44,12 +44,16 @@ public final class ConfigStore {
         public boolean useProgress = true; // 当天发过的不再发
         public boolean overlayOn = true;   // 直播间显示悬浮窗
         public boolean finalEnabled = true;
-        public long finalRoom = 21669525L;
+        public List<Long> finalRooms = new ArrayList<Long>();
         public long finalIntervalMs = 60000L;
+        public int accentColor = 0xFF3B82F6;
+        public int bgColor = 0xFF0E1116;
+        public String bgUri = "";
         public List<Long> rooms = new ArrayList<Long>();
 
         public Config() {
             for (String t : DEFAULT_TEXTS) texts.add(t);
+            finalRooms.add(21669525L);
         }
 
         public int totalPerRoom() {
@@ -70,8 +74,13 @@ public final class ConfigStore {
                 o.put("useProgress", useProgress);
                 o.put("overlayOn", overlayOn);
                 o.put("finalEnabled", finalEnabled);
-                o.put("finalRoom", finalRoom);
+                JSONArray fa = new JSONArray();
+                for (Long r : finalRooms) fa.put(r.longValue());
+                o.put("finalRooms", fa);
                 o.put("finalIntervalMs", finalIntervalMs);
+                o.put("accentColor", accentColor);
+                o.put("bgColor", bgColor);
+                o.put("bgUri", bgUri);
                 JSONArray ra = new JSONArray();
                 for (Long r : rooms) ra.put(r.longValue());
                 o.put("rooms", ra);
@@ -94,8 +103,22 @@ public final class ConfigStore {
                 c.useProgress = o.optBoolean("useProgress", true);
                 c.overlayOn = o.optBoolean("overlayOn", true);
                 c.finalEnabled = o.optBoolean("finalEnabled", true);
-                c.finalRoom = o.optLong("finalRoom", 21669525L);
                 c.finalIntervalMs = o.optLong("finalIntervalMs", 60000L);
+                c.accentColor = o.optInt("accentColor", 0xFF3B82F6);
+                c.bgColor = o.optInt("bgColor", 0xFF0E1116);
+                c.bgUri = o.optString("bgUri", "");
+                JSONArray fa = o.optJSONArray("finalRooms");
+                if (fa != null && fa.length() > 0) {
+                    c.finalRooms.clear();
+                    for (int i = 0; i < fa.length(); i++) {
+                        long v = fa.optLong(i, 0L);
+                        if (v > 0 && !c.finalRooms.contains(v)) c.finalRooms.add(v);
+                    }
+                } else {
+                    long legacy = o.optLong("finalRoom", 0L);
+                    c.finalRooms.clear();
+                    c.finalRooms.add(legacy > 0 ? legacy : 21669525L);
+                }
 
                 JSONArray ta = o.optJSONArray("texts");
                 if (ta != null && ta.length() > 0) {
