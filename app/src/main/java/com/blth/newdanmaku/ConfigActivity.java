@@ -662,9 +662,9 @@ public class ConfigActivity extends Activity {
                 exportLogFile();
             }
         });
-        card.addView(exportLog);
+        card1.addView(exportLog);
 
-        Button clearLog = ghostButton("清空日志");
+        TextView clearLog = ghostButton("清空日志");
         clearLog.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -675,7 +675,7 @@ public class ConfigActivity extends Activity {
                 toast("日志已清空");
             }
         });
-        card.addView(clearLog);
+        card1.addView(clearLog);
 
         Button gh = solidButton("打开 GitHub 仓库");
         gh.setOnClickListener(new View.OnClickListener() {
