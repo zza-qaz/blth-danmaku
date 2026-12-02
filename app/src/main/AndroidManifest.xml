@@ -14,7 +14,7 @@
             android:name=".ConfigActivity"
             android:label="BLTH 弹幕模块"
             android:exported="true"
-            android:theme="@android:style/Theme.Material.NoActionBar">
+            android:theme="@style/AppTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
