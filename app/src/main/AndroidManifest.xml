@@ -21,6 +21,13 @@
             </intent-filter>
         </activity>
 
+        <!-- 徐静雨模式专属页 -->
+        <activity
+            android:name=".XuActivity"
+            android:label="徐静雨模式"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
         <!-- 配置通道：B站进程 query 这里读配置 -->
         <provider
             android:name=".ConfigProvider"

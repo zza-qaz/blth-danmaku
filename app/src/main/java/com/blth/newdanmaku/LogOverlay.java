@@ -135,9 +135,11 @@ public final class LogOverlay {
 
     /** ===== 面板 UI ===== */
     private static View buildPanel(Context ctx) {
+        FrameLayout shell = new FrameLayout(ctx);
+        shell.setBackground(round(0xF2141A21, dp(ctx, 14), 0xFF2C3644));
+
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackground(round(0xF2141A21, dp(ctx, 14), 0xFF2C3644));
         root.setPadding(dp(ctx, 12), dp(ctx, 9), dp(ctx, 12), dp(ctx, 10));
 
         // ---- 标题栏：状态 + 最小化 + 关闭 ----
@@ -183,10 +185,12 @@ public final class LogOverlay {
         body.setPadding(0, dp(ctx, 7), 0, 0);
 
         tvRoom = line(ctx, "房间：-", 11, 0xFFE8ECF1);
+        tvRoom.setMaxLines(2);
         body.addView(tvRoom);
         tvProgress = line(ctx, "进度：-", 10, 0xFF9AA6B2);
         body.addView(tvProgress);
         tvText = line(ctx, "正在发：-", 10, 0xFF60A5FA);
+        tvText.setMaxLines(2);
         body.addView(tvText);
 
         View div = new View(ctx);
@@ -198,7 +202,7 @@ public final class LogOverlay {
         body.addView(div, dlp);
 
         tvLines = line(ctx, "", 9, 0xFF8B96A5);
-        tvLines.setMaxLines(3);
+        tvLines.setMaxLines(5);
         tvLines.setEllipsize(android.text.TextUtils.TruncateAt.END);
         body.addView(tvLines);
 
@@ -260,6 +264,58 @@ public final class LogOverlay {
         body.addView(row2);
 
         root.addView(body);
+        shell.addView(root, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // 右下角缩放把手：拖动改面板宽高
+        View grip = new View(ctx);
+        GradientDrawable gb = new GradientDrawable();
+        gb.setColor(0x66FFFFFF);
+        gb.setCornerRadius(dp(ctx, 4));
+        grip.setBackground(gb);
+        FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(dp(ctx, 16), dp(ctx, 16),
+                Gravity.BOTTOM | Gravity.END);
+        glp.rightMargin = dp(ctx, 6);
+        glp.bottomMargin = dp(ctx, 6);
+        grip.setOnTouchListener(new View.OnTouchListener() {
+            private int startW, startH;
+            private float downX, downY;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                View panel = sRoot;
+                if (panel == null || panel.getLayoutParams() == null) return false;
+                switch (e.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        startW = panel.getWidth();
+                        startH = panel.getHeight();
+                        downX = e.getRawX();
+                        downY = e.getRawY();
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        int w = Math.max(dp(null, 200), startW + (int) (e.getRawX() - downX));
+                        int h = Math.max(dp(null, 120), startH + (int) (e.getRawY() - downY));
+                        try {
+                            if (sOverlayMode && sWm != null) {
+                                WindowManager.LayoutParams lp =
+                                        (WindowManager.LayoutParams) panel.getLayoutParams();
+                                lp.width = w;
+                                lp.height = h;
+                                sWm.updateViewLayout(panel, lp);
+                            } else if (panel.getLayoutParams() instanceof ViewGroup.LayoutParams) {
+                                ViewGroup.LayoutParams lp = panel.getLayoutParams();
+                                lp.width = w;
+                                lp.height = h;
+                                panel.setLayoutParams(lp);
+                            }
+                        } catch (Throwable ignore) {
+                        }
+                        return true;
+                }
+                return false;
+            }
+        });
+        shell.addView(grip, glp);
 
         head.setOnTouchListener(new View.OnTouchListener() {
             private int startX, startY;
@@ -276,7 +332,7 @@ public final class LogOverlay {
                             startY = lp.y;
                             touchX = e.getRawX();
                             touchY = e.getRawY();
-                            return false;
+                            return true;
                         case MotionEvent.ACTION_MOVE:
                             float dx = e.getRawX() - touchX;
                             float dy = e.getRawY() - touchY;
@@ -294,7 +350,7 @@ public final class LogOverlay {
             }
         });
 
-        return root;
+        return shell;
     }
 
     /** ===== 对外：日志与进度 ===== */
@@ -467,7 +523,7 @@ public final class LogOverlay {
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
-        t.setSingleLine(true);
+        t.setMaxLines(2);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setPadding(0, dp(c, 1), 0, dp(c, 1));
         t.setLayoutParams(new LinearLayout.LayoutParams(

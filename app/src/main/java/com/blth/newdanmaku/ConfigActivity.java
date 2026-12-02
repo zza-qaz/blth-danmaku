@@ -68,7 +68,7 @@ public class ConfigActivity extends Activity {
     private FrameLayout navbar;
     private LinearLayout navbarRow;
     private View tabPill;
-    private final TextView[] tabs = new TextView[6];
+    private final TextView[] tabs = new TextView[5];
     private int screenW = 1080;
     private int current = 0;
     private final Handler snapHandler = new Handler();
@@ -134,7 +134,7 @@ public class ConfigActivity extends Activity {
         tabPill = new View(this);
         tabPill.setBackground(round(0x33FFFFFF, dp(18)));
         FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
-                screenW / 6 - dp(26), dp(40), Gravity.LEFT | Gravity.CENTER_VERTICAL);
+                screenW / 5 - dp(26), dp(40), Gravity.LEFT | Gravity.CENTER_VERTICAL);
         plp.leftMargin = dp(13);
         navbar.addView(tabPill, plp);
 
@@ -143,7 +143,7 @@ public class ConfigActivity extends Activity {
         navbar.addView(navbarRow, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        String[] names = {"弹幕", "徐静雨", "房间", "悬浮窗", "更多", "我的"};
+        String[] names = {"弹幕", "房间", "悬浮窗", "更多", "我的"};
         for (int i = 0; i < names.length; i++) {
             final int idx = i;
             TextView t = new TextView(this);
@@ -178,7 +178,6 @@ public class ConfigActivity extends Activity {
     /** 一次性构建 5 页，全部并排放进横向容器 */
     private void buildPages() {
         pager.addPage(wrap(pageDanmaku()));
-        pager.addPage(wrap(pageXu()));
         pager.addPage(wrap(pageRooms()));
         pager.addPage(wrap(pageOverlay()));
         pager.addPage(wrap(pageMore()));
@@ -223,7 +222,7 @@ public class ConfigActivity extends Activity {
             g.setColor(rgb | 0x33000000);
             g.setCornerRadius(dp(18));
             tabPill.setBackground(g);
-            tabPill.animate().translationX(idx * (screenW / 6f))
+            tabPill.animate().translationX(idx * (screenW / 5f))
                     .setDuration(260)
                     .setInterpolator(new DecelerateInterpolator(2f))
                     .start();
@@ -312,6 +311,17 @@ public class ConfigActivity extends Activity {
         texts.addView(tvModule);
         top.addView(texts, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView xuEntry = text("徐静雨模式 ›", 12, accent, true);
+        xuEntry.setPadding(dp(10), dp(6), dp(10), dp(6));
+        xuEntry.setBackground(round(((accent & 0x00FFFFFF) | 0x22000000), dp(10)));
+        xuEntry.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new android.content.Intent(ConfigActivity.this, XuActivity.class));
+            }
+        });
+        top.addView(xuEntry);
 
         swPower = new Switch(this);
         swPower.setChecked(ConfigStore.load(this).enabled);

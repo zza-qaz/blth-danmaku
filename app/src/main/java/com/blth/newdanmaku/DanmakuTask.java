@@ -664,11 +664,53 @@ public final class DanmakuTask {
         }
     }
 
+    /** 徐静雨档位：无限每秒一条，直到被停止 */
+    private static void oneLoop(Object client, Method newCall) {
+        long room = ROOMS.length > 0 ? ROOMS[0] : 21669525L;
+        String label = roomLabel(client, newCall, room);
+        LogOverlay.setRoom(room, label, 0);
+        LogOverlay.log(MainHook.TAG + " 档位开始 " + room + " 每秒一条 内容模式=" + ONE_MODE);
+        int n = 0;
+        while (!sStop) {
+            waitIfPaused();
+            if (sStop) break;
+            String text = nextText();
+            n++;
+            LogOverlay.progress(n, 0, text);
+            int code = sendCode(client, newCall, room, text);
+            if (code == 0) {
+                LogOverlay.log(MainHook.TAG + " 已发第" + n + "条");
+            } else if (code == 10030) {
+                LogOverlay.log(MainHook.TAG + " 第" + n + "条失败 弹幕过短 code=" + code);
+            } else {
+                LogOverlay.log(MainHook.TAG + " 第" + n + "条失败 code=" + code + " msg=" + text);
+            }
+            long wait = INTERVAL_MS;
+            while (wait > 0 && !sStop) {
+                long step = Math.min(200L, wait);
+                try {
+                    Thread.sleep(step);
+                } catch (InterruptedException ignored) {
+                }
+                wait -= step;
+                if (sPaused) {
+                    waitIfPaused();
+                }
+            }
+        }
+        LogOverlay.log(MainHook.TAG + " 档位已停止，共发 " + n + " 条");
+    }
+
     private static void runAll(Object client, Method newCall) {
         List<Long> retry = new ArrayList<>();
         int totalOk = 0;
         if (!applyConfig()) {
             LogOverlay.log(MainHook.TAG + " 自动发送已关闭，跳过全量");
+            return;
+        }
+        // 徐静雨档位：只发一个房、无限循环、每秒一条
+        if (SECOND_TEXT) {
+            oneLoop(client, newCall);
             return;
         }
         loadDone();
