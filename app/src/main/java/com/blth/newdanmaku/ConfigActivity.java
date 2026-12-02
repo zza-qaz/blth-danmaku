@@ -9,14 +9,17 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -25,30 +28,35 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.InputStream;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * 主界面：底部 Tab（弹幕 / 房间 / 悬浮窗 / 更多 / 我的）。
- * 所有参数：时间用秒、弹幕逐条添加、每项一行带标签。
+ * 主界面：可左右滑动的 5 页（弹幕 / 房间 / 悬浮窗 / 更多 / 我的），
+ * 背景有浮动图片，卡片依次浮入。
  */
 public class ConfigActivity extends Activity {
 
     private static final String GITHUB = "https://github.com/zza-qaz/blth-danmaku";
+    private static final String KEYWORD = "雨说体育徐静雨";
 
     private int accent = 0xFF3B82F6;
     private int bgColor = 0xFF0E1116;
     private String bgUri = "";
 
-    private FrameLayout content;
+    private FrameLayout root;
+    private LinearLayout column;
+    private HorizontalScrollView pager;
+    private LinearLayout pagerRow;
     private LinearLayout navbar;
     private final TextView[] tabs = new TextView[5];
+    private int screenW = 1080;
     private int current = 0;
+    private final Handler snapHandler = new Handler();
+    private Runnable snapRunnable;
 
-    // 弹幕页控件
+    // 弹幕页
     private Switch swEnable, swSkipLive, swProgress, swFinal;
     private LinearLayout textRows;
     private final List<EditText> textEdits = new ArrayList<EditText>();
@@ -57,37 +65,47 @@ public class ConfigActivity extends Activity {
 
     // 房间页
     private EditText etRooms;
-    private TextView tvRoomCount;
 
     // 悬浮窗页
     private Switch swOverlay;
 
-    // 我的页
-    private View bgPreview;
-
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().setStatusBarColor(bgColor);
         ConfigStore.Config c = ConfigStore.load(this);
         accent = c.accentColor;
         bgColor = c.bgColor;
         bgUri = c.bgUri;
+        screenW = getResources().getDisplayMetrics().widthPixels;
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
+        getWindow().setStatusBarColor(bgColor);
+
+        root = new FrameLayout(this);
         root.setBackgroundColor(bgColor);
+        root.addView(new FloatingBg(this), match());
 
-        content = new FrameLayout(this);
-        root.addView(content, new LinearLayout.LayoutParams(
+        column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        root.addView(column, match());
+
+        pager = new HorizontalScrollView(this);
+        pager.setHorizontalScrollBarEnabled(false);
+        pager.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        pager.setFillViewport(false);
+        column.addView(pager, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        pagerRow = new LinearLayout(this);
+        pagerRow.setOrientation(LinearLayout.HORIZONTAL);
+        pager.addView(pagerRow, new HorizontalScrollView.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         navbar = new LinearLayout(this);
         navbar.setOrientation(LinearLayout.HORIZONTAL);
-        navbar.setBackgroundColor(0xFF141A21);
+        navbar.setBackgroundColor(0xF2141A21);
         navbar.setPadding(0, dp(6), 0, dp(6));
-        root.addView(navbar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(54)));
+        column.addView(navbar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
 
         String[] names = {"弹幕", "房间", "悬浮窗", "更多", "我的"};
         for (int i = 0; i < names.length; i++) {
@@ -99,7 +117,8 @@ public class ConfigActivity extends Activity {
             t.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    showTab(idx);
+                    pager.smoothScrollTo(idx * screenW, 0);
+                    setTab(idx);
                 }
             });
             tabs[i] = t;
@@ -107,29 +126,83 @@ public class ConfigActivity extends Activity {
                     ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         }
 
+        buildPages();
+        setupSwipe();
+        setTab(0);
         setContentView(root);
-        showTab(0);
+        applyBackground();
     }
 
-    private void showTab(int idx) {
+    private FrameLayout.LayoutParams match() {
+        return new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+    }
+
+    /** 一次性构建 5 页，全部并排放进横向容器 */
+    private void buildPages() {
+        pagerRow.addView(wrap(pageDanmaku()), pageLp());
+        pagerRow.addView(wrap(pageRooms()), pageLp());
+        pagerRow.addView(wrap(pageOverlay()), pageLp());
+        pagerRow.addView(wrap(pageMore()), pageLp());
+        pagerRow.addView(wrap(pageMine()), pageLp());
+    }
+
+    private LinearLayout.LayoutParams pageLp() {
+        return new LinearLayout.LayoutParams(screenW, ViewGroup.LayoutParams.MATCH_PARENT);
+    }
+
+    private View wrap(View page) {
+        ScrollView sc = new ScrollView(this);
+        sc.setFillViewport(false);
+        sc.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        sc.addView(page, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return sc;
+    }
+
+    /** 松手后自动吸附到最近一页，并同步底部高亮 */
+    private void setupSwipe() {
+        snapRunnable = new Runnable() {
+            @Override
+            public void run() {
+                int idx = Math.max(0, Math.min(4, Math.round(pager.getScrollX()
+                        / (float) screenW)));
+                pager.smoothScrollTo(idx * screenW, 0);
+                setTab(idx);
+            }
+        };
+        pager.setOnScrollChangeListener(new View.OnScrollChangeListener() {
+            @Override
+            public void onScrollChange(View v, int x, int y, int oldX, int oldY) {
+                int idx = Math.max(0, Math.min(4, Math.round(x / (float) screenW)));
+                setTab(idx);
+                snapHandler.removeCallbacks(snapRunnable);
+                snapHandler.postDelayed(snapRunnable, 280);
+            }
+        });
+    }
+
+    private void setTab(int idx) {
+        if (current == idx && tabs[idx] != null
+                && tabs[idx].getCurrentTextColor() == accent) return;
         current = idx;
         for (int i = 0; i < tabs.length; i++) {
             tabs[i].setTextColor(i == idx ? accent : 0xFF6B7684);
             tabs[i].setTypeface(i == idx ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            tabs[i].animate().scaleX(i == idx ? 1.08f : 1f)
+                    .scaleY(i == idx ? 1.08f : 1f).setDuration(160).start();
         }
-        content.removeAllViews();
-        View page;
-        if (idx == 0) page = pageDanmaku();
-        else if (idx == 1) page = pageRooms();
-        else if (idx == 2) page = pageOverlay();
-        else if (idx == 3) page = pageMore();
-        else page = pageMine();
-        ScrollView sc = new ScrollView(this);
-        sc.addView(page, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        content.addView(sc, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        applyBackground();
+    }
+
+    /** 卡片依次浮入 */
+    private void animIn(View v, int index) {
+        v.setAlpha(0f);
+        v.setTranslationY(dp(14));
+        v.animate().alpha(1f).translationY(0f)
+                .setStartDelay(index * 45L)
+                .setDuration(260)
+                .setInterpolator(new DecelerateInterpolator())
+                .start();
     }
 
     /** ===== 页 1：弹幕 ===== */
@@ -143,9 +216,8 @@ public class ConfigActivity extends Activity {
         LinearLayout card1 = card();
         swEnable = addSwitch(card1, "启用自动发送", c.enabled);
         card1.addView(divider());
-
         card1.addView(label("弹幕内容"));
-        card1.addView(hint("逐条添加，按顺序轮换发送；发满一遍后从头循环"));
+        card1.addView(hint("逐条添加，按顺序轮换；发满一遍后从头循环"));
         textRows = new LinearLayout(this);
         textRows.setOrientation(LinearLayout.VERTICAL);
         card1.addView(textRows);
@@ -159,6 +231,7 @@ public class ConfigActivity extends Activity {
         });
         card1.addView(addBtn);
         page.addView(card1);
+        animIn(card1, 0);
 
         LinearLayout card2 = card();
         card2.addView(label("发送节奏"));
@@ -168,26 +241,29 @@ public class ConfigActivity extends Activity {
         tvSummary = hint("");
         card2.addView(tvSummary);
         page.addView(card2);
+        animIn(card2, 1);
 
         LinearLayout card3 = card();
         swSkipLive = addSwitch(card3, "开播中 / 状态查询失败 → 跳过该房", c.skipLive);
         swProgress = addSwitch(card3, "当天发过的房不再重复", c.useProgress);
         page.addView(card3);
+        animIn(card3, 2);
 
         LinearLayout card4 = card();
         swFinal = addSwitch(card4, "跑完后常驻发送", c.finalEnabled);
         card4.addView(label("常驻房间（一行一个，可多个）"));
         etFinalRooms = input(card4, "21669525", false);
-        etFinalRooms.setInputType(InputType.TYPE_CLASS_NUMBER);
+        etFinalRooms.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         etFinalRooms.setMinLines(1);
-        String fr = "";
+        StringBuilder fr = new StringBuilder();
         for (Long r : c.finalRooms) {
-            if (fr.length() > 0) fr += "\n";
-            fr += r;
+            if (fr.length() > 0) fr.append('\n');
+            fr.append(r);
         }
-        etFinalRooms.setText(fr);
+        etFinalRooms.setText(fr.toString());
         etFinalIntervalSec = fieldRow(card4, "常驻间隔", fmtSec(c.finalIntervalMs), "秒", false);
         page.addView(card4);
+        animIn(card4, 3);
 
         page.addView(saveButton());
         updateSummary(c);
@@ -201,8 +277,7 @@ public class ConfigActivity extends Activity {
         page.addView(text("粉丝团房间", 18, 0xFFE8ECF1, true));
 
         LinearLayout card1 = card();
-        tvRoomCount = text("当前房间数：" + c.rooms.size(), 12, 0xFF8B96A5, false);
-        card1.addView(tvRoomCount);
+        card1.addView(text("当前房间数：" + c.rooms.size(), 12, 0xFF8B96A5, false));
         Button grab = solidButton("扫码获取粉丝团房间");
         grab.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -212,6 +287,7 @@ public class ConfigActivity extends Activity {
         });
         card1.addView(grab);
         page.addView(card1);
+        animIn(card1, 0);
 
         LinearLayout card2 = card();
         card2.addView(label("房间号（逗号或换行分隔；留空使用内置 208 个）"));
@@ -225,17 +301,19 @@ public class ConfigActivity extends Activity {
         }
         etRooms.setText(sb.toString());
         page.addView(card2);
+        animIn(card2, 1);
 
         LinearLayout card3 = card();
-        Button clear = solidButton("清空今日发送记录");
+        Button clear = solidButton("清空今日记录（在 B站 面板里操作）");
         clear.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                toast("去 B站 里长按悬浮窗面板的「清空记录」按钮即可清空");
+                toast("去 B站 里点悬浮面板的「清空记录」按钮");
             }
         });
         card3.addView(clear);
         page.addView(card3);
+        animIn(card3, 2);
 
         page.addView(saveButton());
         return page;
@@ -249,11 +327,11 @@ public class ConfigActivity extends Activity {
 
         LinearLayout card = card();
         swOverlay = addSwitch(card, "显示运行面板", c.overlayOn);
-        card.addView(hint("自动申请 root 授权（appops）后，面板浮在所有应用上层；"
-                + "没有授权则显示在直播间窗口内。"));
-        card.addView(hint("面板内容：状态、房间与主播、进度、正在发送的弹幕、最近 5 条记录。"));
-        card.addView(hint("按钮：暂停/继续、停止、清空记录；按住标题可拖动，▾ 折叠，✕ 关闭。"));
+        card.addView(hint("自动申请 root 授权（appops）后浮在所有应用上层；未授权则只在直播间内显示。"));
+        card.addView(hint("内容：状态、房间与主播、进度、正在发送的弹幕、最近 5 条记录。"));
+        card.addView(hint("按钮：暂停/继续、停止、清空记录；按住标题拖动，▾ 折叠，✕ 关闭。"));
         page.addView(card);
+        animIn(card, 0);
         page.addView(saveButton());
         return page;
     }
@@ -265,24 +343,25 @@ public class ConfigActivity extends Activity {
 
         LinearLayout card1 = card();
         card1.addView(label("凭证"));
-        card1.addView(hint("当前发送使用截取的真实请求（ts/sign 会过期）。"));
+        card1.addView(hint("当前发送复用截取的真实请求，ts/sign 会过期。"));
         Button refresh = solidButton("刷新凭证（下一版）");
         refresh.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                toast("刷新凭证：进入采集模式，下一版接入");
+                toast("进入采集模式，下一版接入");
             }
         });
         card1.addView(refresh);
         page.addView(card1);
+        animIn(card1, 0);
 
         LinearLayout card2 = card();
         card2.addView(label("配置"));
-        Button export = solidButton("复制当前配置 JSON 到剪贴板");
+        Button export = solidButton("复制当前配置 JSON");
         export.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                String json = ConfigStore.load(ConfigActivity.this).toJson();
+                String json = collect().toJson();
                 android.content.ClipboardManager cm = (android.content.ClipboardManager)
                         getSystemService(CLIPBOARD_SERVICE);
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("blth", json));
@@ -291,6 +370,7 @@ public class ConfigActivity extends Activity {
         });
         card2.addView(export);
         page.addView(card2);
+        animIn(card2, 1);
         return page;
     }
 
@@ -319,15 +399,12 @@ public class ConfigActivity extends Activity {
         gh.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB)));
-                } catch (Throwable t) {
-                    toast(GITHUB);
-                }
+                open(GITHUB);
             }
         });
         card1.addView(gh);
         page.addView(card1);
+        animIn(card1, 0);
 
         LinearLayout card2 = card();
         card2.addView(label("主题色"));
@@ -335,19 +412,7 @@ public class ConfigActivity extends Activity {
         colors.setOrientation(LinearLayout.HORIZONTAL);
         int[] palette = {0xFF3B82F6, 0xFF22C55E, 0xFFF59E0B, 0xFFEF4444, 0xFFA855F7};
         for (int col : palette) {
-            TextView dot = new TextView(this);
-            dot.setBackground(round(col, dp(16)));
-            final int cc = col;
-            dot.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    accent = cc;
-                    redraw();
-                }
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(32), dp(32));
-            lp.rightMargin = dp(12);
-            colors.addView(dot, lp);
+            colors.addView(colorDot(col, true), dotLp());
         }
         card2.addView(colors);
 
@@ -356,20 +421,7 @@ public class ConfigActivity extends Activity {
         bgs.setOrientation(LinearLayout.HORIZONTAL);
         int[] bgsColors = {0xFF0E1116, 0xFF1A1F27, 0xFF000000};
         for (int col : bgsColors) {
-            TextView dot = new TextView(this);
-            dot.setBackground(round(col, dp(16)));
-            final int cc = col;
-            dot.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    bgColor = cc;
-                    bgUri = "";
-                    redraw();
-                }
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(32), dp(32));
-            lp.rightMargin = dp(12);
-            bgs.addView(dot, lp);
+            bgs.addView(colorDot(col, false), dotLp());
         }
         card2.addView(bgs);
 
@@ -396,19 +448,122 @@ public class ConfigActivity extends Activity {
             public void onClick(View v) {
                 bgUri = "";
                 bgColor = 0xFF0E1116;
-                redraw();
+                saveAndRedraw();
             }
         });
         card2.addView(resetBg);
         page.addView(card2);
+        animIn(card2, 1);
 
+        // 作者平台主页
         LinearLayout card3 = card();
-        card3.addView(text("版本 " + versionName(), 13, 0xFFE8ECF1, false));
-        card3.addView(hint("每次更新 versionName +0.1，versionCode +1"));
+        card3.addView(text("雨说体育徐静雨 · 平台主页", 13, 0xFFE8ECF1, true));
+        card3.addView(hint("点任意一行跳转对应平台"));
+        addPlatform(card3, "B站", "雨说体育徐静雨",
+                "https://space.bilibili.com/306936843");
+        addPlatform(card3, "bilibili 直播间", "21669525",
+                "https://live.bilibili.com/21669525");
+        addPlatform(card3, "微博", "雨说体育徐静雨",
+                "https://weibo.com/u/2607719317");
+        addPlatform(card3, "抖音", "搜索「" + KEYWORD + "」",
+                "https://www.douyin.com/search/" + Uri.encode(KEYWORD));
+        addPlatform(card3, "快手", "搜索「" + KEYWORD + "」",
+                "https://www.kuaishou.com/search/video?searchKey=" + Uri.encode(KEYWORD));
+        addPlatform(card3, "小红书", "搜索「" + KEYWORD + "」",
+                "https://www.xiaohongshu.com/search_result?keyword=" + Uri.encode(KEYWORD));
+        addPlatform(card3, "看东方 / 百视TV", "搜索「" + KEYWORD + "」",
+                "https://www.bestv.com.cn/");
         page.addView(card3);
+        animIn(card3, 2);
+
+        LinearLayout card4 = card();
+        card4.addView(text("版本 " + versionName(), 13, 0xFFE8ECF1, false));
+        card4.addView(hint("每次更新 versionName +0.1，versionCode +1"));
+        page.addView(card4);
 
         page.addView(saveButton());
         return page;
+    }
+
+    private void addPlatform(LinearLayout parent, String platform, String handle, String url) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(7), 0, dp(7));
+
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(R.drawable.avatar);
+        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        row.addView(iv, new LinearLayout.LayoutParams(dp(36), dp(36)));
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(10), 0, 0, 0);
+        col.addView(text(platform, 12, 0xFFE8ECF1, true));
+        col.addView(text(handle, 11, 0xFF8B96A5, false));
+        row.addView(col, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        row.addView(text("›", 14, 0xFF6B7684, false));
+
+        final String link = url;
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                open(link);
+            }
+        });
+        parent.addView(row);
+    }
+
+    private LinearLayout.LayoutParams dotLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(32), dp(32));
+        lp.rightMargin = dp(12);
+        return lp;
+    }
+
+    private View colorDot(int color, final boolean isAccent) {
+        TextView dot = new TextView(this);
+        dot.setBackground(round(color, dp(16)));
+        final int cc = color;
+        dot.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (isAccent) accent = cc;
+                else {
+                    bgColor = cc;
+                    bgUri = "";
+                }
+                saveAndRedraw();
+            }
+        });
+        dot.setOnTouchListener(new android.view.View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, android.view.MotionEvent e) {
+                if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                    v.animate().scaleX(1.15f).scaleY(1.15f).setDuration(120).start();
+                } else if (e.getAction() == android.view.MotionEvent.ACTION_UP
+                        || e.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                }
+                return false;
+            }
+        });
+        return dot;
+    }
+
+    private void open(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Throwable t) {
+            toast(url);
+        }
+    }
+
+    private void saveAndRedraw() {
+        ConfigStore.Config c = collect();
+        ConfigStore.writeLocal(this, c.toJson());
+        recreate();
     }
 
     @Override
@@ -421,14 +576,8 @@ public class ConfigActivity extends Activity {
                         Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (Throwable ignore) {
             }
-            redraw();
+            saveAndRedraw();
         }
-    }
-
-    private void redraw() {
-        ConfigStore.Config c = collect();
-        ConfigStore.writeLocal(this, c.toJson());
-        recreate();
     }
 
     /** ===== 保存 ===== */
@@ -441,6 +590,13 @@ public class ConfigActivity extends Activity {
         b.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90)
+                        .withEndAction(new Runnable() {
+                            @Override
+                            public void run() {
+                                v.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                            }
+                        }).start();
                 ConfigStore.Config c = collect();
                 ConfigStore.writeLocal(ConfigActivity.this, c.toJson());
                 toast("已保存，重启 B站 生效");
@@ -453,7 +609,6 @@ public class ConfigActivity extends Activity {
         return b;
     }
 
-    /** 从当前页控件收集（未显示的页沿用已存值） */
     private ConfigStore.Config collect() {
         ConfigStore.Config old = ConfigStore.load(this);
         ConfigStore.Config c = new ConfigStore.Config();
@@ -516,7 +671,6 @@ public class ConfigActivity extends Activity {
         c.accentColor = accent;
         c.bgUri = bgUri;
         c.bgColor = bgColor;
-        c.accentColor = accent;
         return c;
     }
 
@@ -586,7 +740,7 @@ public class ConfigActivity extends Activity {
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(round(0xFF1A1F27, dp(14)));
+        c.setBackground(round(0xE61A1F27, dp(14)));
         c.setPadding(dp(14), dp(14), dp(14), dp(14));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -641,7 +795,6 @@ public class ConfigActivity extends Activity {
         return e;
     }
 
-    /** 一行：左侧名称 + 右侧输入框 + 单位 */
     private EditText fieldRow(LinearLayout parent, String name, String value,
                               String unit, boolean integer) {
         LinearLayout row = new LinearLayout(this);
@@ -692,6 +845,18 @@ public class ConfigActivity extends Activity {
         b.setAllCaps(false);
         b.setTextColor(Color.WHITE);
         b.setBackground(round(accent, dp(10)));
+        b.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, android.view.MotionEvent e) {
+                if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                    v.animate().scaleX(0.97f).scaleY(0.97f).setDuration(100).start();
+                } else if (e.getAction() == android.view.MotionEvent.ACTION_UP
+                        || e.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                }
+                return false;
+            }
+        });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
         lp.topMargin = dp(8);
@@ -711,12 +876,6 @@ public class ConfigActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(6);
         t.setLayoutParams(lp);
-        t.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                addTextRow("");
-            }
-        });
         return t;
     }
 
@@ -728,21 +887,20 @@ public class ConfigActivity extends Activity {
     }
 
     private void applyBackground() {
-        if (content == null) return;
         if (bgUri != null && bgUri.length() > 0) {
             try {
                 InputStream is = getContentResolver().openInputStream(Uri.parse(bgUri));
                 Bitmap bmp = BitmapFactory.decodeStream(is);
                 if (is != null) is.close();
                 if (bmp != null) {
-                    content.setBackground(new android.graphics.drawable.BitmapDrawable(
+                    root.setBackground(new android.graphics.drawable.BitmapDrawable(
                             getResources(), bmp));
                     return;
                 }
             } catch (Throwable ignore) {
             }
         }
-        content.setBackgroundColor(bgColor);
+        root.setBackgroundColor(bgColor);
     }
 
     private String fmtSec(long ms) {
