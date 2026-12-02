@@ -22,6 +22,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.Button;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -64,7 +65,7 @@ public class ConfigActivity extends AppCompatActivity {
     private Runnable snapRunnable;
 
     // 弹幕页
-    private Switch swEnable, swSkipLive, swProgress, swFinal;
+    private CompoundButton swEnable, swSkipLive, swProgress, swFinal;
     private LinearLayout textRows;
     private final List<EditText> textEdits = new ArrayList<EditText>();
     private EditText etPerRoom, etRounds, etIntervalSec, etFinalIntervalSec, etFinalRooms;
@@ -74,7 +75,7 @@ public class ConfigActivity extends AppCompatActivity {
     private EditText etRooms;
 
     // 悬浮窗页
-    private Switch swOverlay;
+    private CompoundButton swOverlay;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -828,7 +829,7 @@ public class ConfigActivity extends AppCompatActivity {
         return e;
     }
 
-    private Switch addSwitch(LinearLayout parent, String s, boolean checked) {
+    private CompoundButton addSwitch(LinearLayout parent, String s, boolean checked) {
         MaterialSwitch sw = new MaterialSwitch(this);
         sw.setText(s);
         sw.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
