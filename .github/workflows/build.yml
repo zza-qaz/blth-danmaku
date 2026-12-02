@@ -15,6 +15,8 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: 8.7
       - name: Build debug apk
         run: gradle assembleDebug --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
