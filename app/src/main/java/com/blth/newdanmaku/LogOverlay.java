@@ -378,7 +378,7 @@ public final class LogOverlay {
         });
         sVisible = false;
         sOverlayMode = false;
-    }")
+    }
 
     private static void post(Runnable r) {
         new Handler(Looper.getMainLooper()).post(r);
