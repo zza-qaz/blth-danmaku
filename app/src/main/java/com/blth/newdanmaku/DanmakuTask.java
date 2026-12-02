@@ -141,9 +141,56 @@ public final class DanmakuTask {
     private DanmakuTask() {
     }
 
+    private static volatile boolean sPaused = false;
+    private static volatile boolean sStop = false;
+
+    public static boolean togglePause() {
+        sPaused = !sPaused;
+        LogOverlay.log(MainHook.TAG + " 暂停状态=" + sPaused);
+        return sPaused;
+    }
+
+    public static void stopTask() {
+        sStop = true;
+        LogOverlay.log(MainHook.TAG + " 任务已停止");
+    }
+
+    private static void waitIfPaused() {
+        while (sPaused && !sStop) {
+            try {
+                Thread.sleep(500L);
+            } catch (InterruptedException ignored) {
+            }
+        }
+    }
+
+    /** 用 su 给 B站 一次性授权「显示在其他应用上层」，供系统悬浮窗使用 */
+    private static void grantOverlay() {
+        try {
+            Process p = Runtime.getRuntime().exec(new String[]{"su", "-c",
+                    "appops set tv.danmaku.bili SYSTEM_ALERT_WINDOW allow"});
+            p.waitFor();
+            LogOverlay.log(MainHook.TAG + " 悬浮窗权限已尝试授权");
+        } catch (Throwable t) {
+            LogOverlay.log(MainHook.TAG + " su 授权失败: " + t);
+        }
+    }
+
     public static void install(ClassLoader cl) {
         sCl = cl;
         installMedalProbe(cl);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                grantOverlay();
+                try {
+                    Thread.sleep(1500L);
+                } catch (InterruptedException ignored) {
+                }
+                Context c = app();
+                if (c != null) LogOverlay.init(c);
+            }
+        }).start();
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -422,8 +469,11 @@ public final class DanmakuTask {
     private static int sendBatch(Object client, Method newCall, long room, int count) {
         int ok = 0;
         for (int i = 0; i < count; i++) {
+            waitIfPaused();
+            if (sStop) return ok;
             sleepInterval();
             String text = nextText();
+            LogOverlay.progress(ok + 1, count, text);
             int code = sendCode(client, newCall, room, text);
             if (code == 0) {
                 ok++;
@@ -482,6 +532,10 @@ public final class DanmakuTask {
         LogOverlay.log(MainHook.TAG + " 第一轮开始 " + ROOMS.length + "个房 每房"
                 + PER_ROOM + "条 间隔" + INTERVAL_MS + "ms 今天已发" + doneBefore + "个");
         for (int r = 0; r < ROOMS.length; r++) {
+            if (sStop) {
+                LogOverlay.log(MainHook.TAG + " 已收到停止指令，中断全量");
+                return;
+            }
             long room = ROOMS[r];
             if (isDone(room)) {
                 LogOverlay.log(MainHook.TAG + " 房间" + room + " 今天已发 跳过("
@@ -489,6 +543,7 @@ public final class DanmakuTask {
                 continue;
             }
             String label = roomLabel(client, newCall, room);
+            LogOverlay.setRoom(room, label, PER_ROOM);
             int ls = liveStatus(client, newCall, room);
             if (SKIP_LIVE && ls != 0 && ls != 2) {
                 LogOverlay.log(MainHook.TAG + " " + label + " " + lsDesc(ls) + " 跳过("
@@ -560,7 +615,7 @@ public final class DanmakuTask {
         LogOverlay.log(MainHook.TAG + " 全量结束 成功条数=" + totalOk + " 开始常驻房间"
                 + FINAL_ROOM + " 每" + (FINAL_INTERVAL_MS / 1000L) + "秒一条 无限");
         int round = 0;
-        while (true) {
+        while (!sStop) {
             round++;
             try {
                 Thread.sleep(FINAL_INTERVAL_MS);
