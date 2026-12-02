@@ -1,8 +1,8 @@
-# BLTH-Danmaku
+# 弹幕助手 · B站直播自动弹幕
 
-**B站直播弹幕自动化 · LSPosed 模块（独立工程）**
+**给 B站直播自动发弹幕的 LSPosed 模块**（独立工程，包名 `com.blth.newdanmaku`）
 
-`com.blth.newdanmaku` · Android 8.0+ · 需 LSPosed · 与旧仓库 `blblhook` 毫无关系
+Android 8.0+ · 需要 LSPosed · 与旧仓库 `blblhook` 毫无关系
 
 ---
 
@@ -44,8 +44,8 @@
 ## 编译
 
 ```bash
-git clone https://github.com/zza-qaz/blth-danmaku.git
-cd blth-danmaku
+git clone https://github.com/zza-qaz/bili-danmaku-helper.git
+cd bili-danmaku-helper
 ./gradlew assembleDebug
 ```
 
@@ -86,6 +86,7 @@ B站的 `sendmsg` 接口签名由 native 计算，`sign` 只覆盖 URL 查询串
 
 | 版本 | 内容 |
 | --- | --- |
+| 0.5.3 | 项目改名「弹幕助手 · B站直播自动弹幕」，仓库改为 `bili-danmaku-helper` |
 | 0.5.2 | 撤掉 Material 3 依赖回归 240KB；Tab 滑块指示器、切页内容依次浮入、按钮回弹 |
 | 0.5.1 | 试接 Material 3（包体涨到 5.4MB，已废弃） |
 | 0.5.0 | 手写玻璃绘制（已废弃） |
