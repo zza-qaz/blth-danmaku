@@ -5,14 +5,14 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
-        android:label="弹幕助手"
+        android:label="BLTH 弹幕模块"
         android:hasCode="true"
         android:allowBackup="false">
 
         <!-- 配置界面（桌面图标） -->
         <activity
             android:name=".ConfigActivity"
-            android:label="弹幕助手"
+            android:label="BLTH 弹幕模块"
             android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar">
             <intent-filter>

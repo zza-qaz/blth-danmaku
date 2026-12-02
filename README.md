@@ -1,6 +1,6 @@
-# 弹幕助手 · B站直播自动弹幕
+# BLTH-Danmaku
 
-**给 B站直播自动发弹幕的 LSPosed 模块**（独立工程，包名 `com.blth.newdanmaku`）
+**B站直播弹幕自动化 · LSPosed 模块**（独立工程，包名 `com.blth.newdanmaku`）
 
 Android 8.0+ · 需要 LSPosed · 与旧仓库 `blblhook` 毫无关系
 
@@ -32,6 +32,15 @@ Android 8.0+ · 需要 LSPosed · 与旧仓库 `blblhook` 毫无关系
 - 12 色主题、可从壁纸取色、可自定义背景图
 - 背景有 4 张图横向漂移（不重叠），「我的」页可直达作者各平台主页
 
+## 下载
+
+不想自己编译的话，直接去 **Releases** 下载成品 APK：
+
+- 打开 `https://github.com/zza-qaz/blth-danmaku/releases`
+- 选最新版本，点 `Assets` 里的 `app-debug.apk` 下载安装
+
+源码区（Code 页）只有代码，没有成品包；成品都挂在 Releases 里。
+
 ## 安装
 
 1. 在 LSPosed 里安装本模块 APK
@@ -44,8 +53,8 @@ Android 8.0+ · 需要 LSPosed · 与旧仓库 `blblhook` 毫无关系
 ## 编译
 
 ```bash
-git clone https://github.com/zza-qaz/bili-danmaku-helper.git
-cd bili-danmaku-helper
+git clone https://github.com/zza-qaz/blth-danmaku.git
+cd blth-danmaku
 ./gradlew assembleDebug
 ```
 
@@ -86,7 +95,8 @@ B站的 `sendmsg` 接口签名由 native 计算，`sign` 只覆盖 URL 查询串
 
 | 版本 | 内容 |
 | --- | --- |
-| 0.5.3 | 项目改名「弹幕助手 · B站直播自动弹幕」，仓库改为 `bili-danmaku-helper` |
+| 0.5.4 | 恢复原名；GitHub Releases 提供直接下载的 APK |
+| 0.5.3 | 改名尝试（已回滚） |
 | 0.5.2 | 撤掉 Material 3 依赖回归 240KB；Tab 滑块指示器、切页内容依次浮入、按钮回弹 |
 | 0.5.1 | 试接 Material 3（包体涨到 5.4MB，已废弃） |
 | 0.5.0 | 手写玻璃绘制（已废弃） |
