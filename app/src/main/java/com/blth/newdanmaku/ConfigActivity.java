@@ -1,5 +1,6 @@
 package com.blth.newdanmaku;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -16,6 +17,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -742,12 +744,12 @@ public class ConfigActivity extends Activity {
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable gd = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{glassOn ? 0xCC20262F : 0xE61A1F27, glassOn ? 0xB31A1F27 : 0xE61A1F27});
-        gd.setCornerRadius(dp(18));
-        gd.setStroke(dp(1), glassOn ? 0x33FFFFFF : 0x00000000);
-        c.setBackground(gd);
+        if (glassOn) {
+            c.setBackground(new GlassDrawable(0xC920262F, 18f,
+                    getResources().getDisplayMetrics().density, false));
+        } else {
+            c.setBackground(round(0xE61A1F27, dp(14)));
+        }
         c.setPadding(dp(14), dp(14), dp(14), dp(14));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -851,15 +853,21 @@ public class ConfigActivity extends Activity {
         b.setText(s);
         b.setAllCaps(false);
         b.setTextColor(Color.WHITE);
-        b.setBackground(round(accent, dp(10)));
+        final GlassDrawable glass = new GlassDrawable(accent, 12f,
+                getResources().getDisplayMetrics().density, true);
+        if (glassOn) b.setBackground(glass);
+        else b.setBackground(round(accent, dp(10)));
         b.setOnTouchListener(new View.OnTouchListener() {
             @Override
             public boolean onTouch(View v, android.view.MotionEvent e) {
                 if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) {
-                    v.animate().scaleX(0.97f).scaleY(0.97f).setDuration(100).start();
+                    animateSheen(glass, 1f, 220);
+                    v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(110).start();
                 } else if (e.getAction() == android.view.MotionEvent.ACTION_UP
                         || e.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                    animateSheen(glass, 0f, 520);
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(360)
+                            .setInterpolator(new OvershootInterpolator(1.1f)).start();
                 }
                 return false;
             }
@@ -884,6 +892,21 @@ public class ConfigActivity extends Activity {
         lp.topMargin = dp(6);
         t.setLayoutParams(lp);
         return t;
+    }
+
+    /** 玻璃流光的按压动画 */
+    private void animateSheen(final GlassDrawable d, float to, long dur) {
+        if (d == null) return;
+        ValueAnimator va = ValueAnimator.ofFloat(d.getSheen(), to);
+        va.setDuration(dur);
+        va.setInterpolator(new DecelerateInterpolator());
+        va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator a) {
+                d.setSheen((Float) a.getAnimatedValue());
+            }
+        });
+        va.start();
     }
 
     private GradientDrawable round(int color, int radius) {
