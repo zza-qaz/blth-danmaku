@@ -312,17 +312,6 @@ public class ConfigActivity extends Activity {
         top.addView(texts, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView xuEntry = text("徐静雨模式 ›", 12, accent, true);
-        xuEntry.setPadding(dp(10), dp(6), dp(10), dp(6));
-        xuEntry.setBackground(round(((accent & 0x00FFFFFF) | 0x22000000), dp(10)));
-        xuEntry.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new android.content.Intent(ConfigActivity.this, XuActivity.class));
-            }
-        });
-        top.addView(xuEntry);
-
         swPower = new Switch(this);
         swPower.setChecked(ConfigStore.load(this).enabled);
         swPower.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
@@ -339,6 +328,30 @@ public class ConfigActivity extends Activity {
         top.addView(swPower);
 
         row.addView(top);
+
+        // 右上角独立入口（紫色胶囊，跟开关不是一行，也不联动）
+        LinearLayout entryRow = new LinearLayout(this);
+        entryRow.setOrientation(LinearLayout.HORIZONTAL);
+        entryRow.setGravity(Gravity.END);
+        TextView xuEntry = text("✨ 徐静雨模式", 12, 0xFFFFFFFF, true);
+        xuEntry.setPadding(dp(14), dp(8), dp(14), dp(8));
+        GradientDrawable xg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{(accent & 0x00FFFFFF) | 0xFF000000,
+                        ((accent & 0x00FFFFFF) | 0xCC000000)});
+        xg.setCornerRadius(dp(20));
+        xuEntry.setBackground(xg);
+        xuEntry.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new android.content.Intent(ConfigActivity.this, XuActivity.class));
+            }
+        });
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        elp.topMargin = dp(10);
+        entryRow.addView(xuEntry, elp);
+        row.addView(entryRow);
         return row;
     }
 

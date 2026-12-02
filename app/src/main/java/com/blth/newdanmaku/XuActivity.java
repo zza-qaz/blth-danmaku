@@ -6,6 +6,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -15,41 +16,46 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * 徐静雨模式专属页：从主界面右上角进入，右上角「返回」回到普通模式。
- * 只发 21669525 一个房、每秒一条，内容按所选方式生成。
+ * 徐静雨模式：独立配置页。
+ * 进来就切到这个模式（普通模式停、这里开）；界面结构与主界面一致，
+ * 顶部总开关控制本模式启停；右上角可返回普通模式。
  */
 public class XuActivity extends Activity {
 
     private static final long ROOM = 21669525L;
 
-    private int accent = 0xFF3B82F6;
+    private final int accent = 0xFF8B5CF6;
     private int bgColor = 0xFF0E1116;
 
     private String mode = "seq";
+    private long gapMs = 2000L;
+    private boolean syncing = false;
+
     private TextView tvMode1, tvMode2, tvMode3, tvState, tvStat;
     private TextView tvGap1, tvGap2, tvGap3;
-    private long gapMs = 2000L;
-    private android.os.Handler ticker;
+    private Switch swPower;
     private EditText etCustom;
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        if (ticker != null) ticker.removeCallbacksAndMessages(null);
-    }
+    private Handler ticker;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         ConfigStore.Config c = ConfigStore.load(this);
-        accent = c.accentColor;
         bgColor = c.bgColor;
         mode = c.oneClickMode;
         gapMs = c.oneIntervalMs > 0 ? c.oneIntervalMs : 2000L;
+
+        // 进来即切换：普通模式停，徐静雨模式开
+        c.enabled = true;
+        c.oneClick = true;
+        c.oneClickRoom = ROOM;
+        c.onSeq = c.onSeq + 1;
+        ConfigStore.writeJson(this, c.toJson());
 
         getWindow().setStatusBarColor(bgColor);
 
@@ -63,22 +69,49 @@ public class XuActivity extends Activity {
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(14), dp(56), dp(14), dp(20));
+        page.setPadding(dp(14), dp(58), dp(14), dp(20));
         sc.addView(page);
 
-        // ---- 顶部标题 + 返回 ----
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.VERTICAL);
-        head.setPadding(0, 0, 0, dp(10));
-        TextView title = text("徐静雨模式", 20, 0xFFE8ECF1, true);
-        head.addView(title);
-        head.addView(text("只发 21669525 这一个房 · 每秒一条", 11, 0xFF8B96A5, false));
+        head.setPadding(0, 0, 0, dp(12));
+        head.addView(text("徐静雨 模式", 22, 0xFFE8ECF1, true));
+        head.addView(text("只发 21669525 · 连续发送，内容按下面方式生成", 11, 0xFF8B96A5, false));
         page.addView(head);
 
-        // ---- 房间卡 ----
+        LinearLayout cardTop = card();
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.addView(text("徐静雨 · 连续发送", 14, 0xFFE8ECF1, true));
+        tvState = text("运行中", 11, 0xFF22C55E, false);
+        texts.addView(tvState);
+        topRow.addView(texts, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        swPower = new Switch(this);
+        swPower.setChecked(true);
+        swPower.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(android.widget.CompoundButton btn, boolean on) {
+                if (syncing) return;
+                if (on) {
+                    startXu();
+                } else {
+                    stopXu();
+                }
+            }
+        });
+        topRow.addView(swPower);
+        cardTop.addView(topRow);
+        page.addView(cardTop);
+
         LinearLayout cardA = card();
         cardA.addView(label("直播间"));
-        cardA.addView(text("bilibili.com/blth/21669525", 11, 0xFF8B96A5, false));
+        cardA.addView(text("房间 21669525", 11, 0xFF8B96A5, false));
         Button open = solid("打开 B站 直播间");
         open.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -89,10 +122,9 @@ public class XuActivity extends Activity {
         cardA.addView(open);
         page.addView(cardA);
 
-        // ---- 内容卡 ----
         LinearLayout cardB = card();
         cardB.addView(label("发送内容"));
-        cardB.addView(text("每秒一条，内容按下面方式生成", 11, 0xFF8B96A5, false));
+        cardB.addView(text("每条内容按下面方式生成", 11, 0xFF8B96A5, false));
 
         LinearLayout chips = new LinearLayout(this);
         chips.setOrientation(LinearLayout.HORIZONTAL);
@@ -117,16 +149,9 @@ public class XuActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         page.addView(cardB);
 
-        // ---- 控制卡 ----
         LinearLayout cardC = card();
-        tvState = text(c.oneClick ? "状态：发送中" : "状态：未开启", 12,
-                c.oneClick ? 0xFF22C55E : 0xFF8B96A5, true);
-        cardC.addView(tvState);
-        tvStat = text("已发 0 条", 11, 0xFF8B96A5, false);
-        tvStat.setPadding(0, dp(4), 0, dp(6));
-        cardC.addView(tvStat);
-
-        cardC.addView(text("发送间隔（B站 对同一房间有频率限制，1 秒容易被拦）", 11, 0xFF8B96A5, false));
+        cardC.addView(label("发送节奏"));
+        cardC.addView(text("B站 对同一房间有频率限制，间隔太短会被拦", 11, 0xFF8B96A5, false));
         LinearLayout gaps = new LinearLayout(this);
         gaps.setOrientation(LinearLayout.HORIZONTAL);
         gaps.setPadding(0, dp(8), 0, dp(4));
@@ -137,29 +162,17 @@ public class XuActivity extends Activity {
         gaps.addView(tvGap2, weight());
         gaps.addView(tvGap3, weight());
         cardC.addView(gaps);
-
-        Button start = solid("开始 · 连续发送");
-        start.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startXu();
-            }
-        });
-        cardC.addView(start);
-        TextView stop = ghost("停止");
-        stop.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                stopXu();
-            }
-        });
-        cardC.addView(stop);
         page.addView(cardC);
 
-        // ---- 右上角：返回普通模式 ----
-        TextView back = text("返回普通模式", 12, 0xFFE8ECF1, false);
-        back.setPadding(dp(12), dp(7), dp(12), dp(7));
-        back.setBackground(box(0xFF1E2733, dp(12)));
+        LinearLayout cardD = card();
+        cardD.addView(label("发送情况"));
+        tvStat = text("已发 0 条", 12, 0xFF8B96A5, false);
+        cardD.addView(tvStat);
+        page.addView(cardD);
+
+        TextView back = text("普通模式 ›", 12, 0xFFE8ECF1, true);
+        back.setPadding(dp(14), dp(8), dp(14), dp(8));
+        back.setBackground(box(0xFF1E2733, dp(20)));
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.END);
@@ -178,6 +191,7 @@ public class XuActivity extends Activity {
             public void onClick(View v) {
                 mode = "seq";
                 syncChips();
+                applyNow();
             }
         });
         tvMode2.setOnClickListener(new View.OnClickListener() {
@@ -185,6 +199,7 @@ public class XuActivity extends Activity {
             public void onClick(View v) {
                 mode = "time";
                 syncChips();
+                applyNow();
             }
         });
         tvMode3.setOnClickListener(new View.OnClickListener() {
@@ -192,14 +207,15 @@ public class XuActivity extends Activity {
             public void onClick(View v) {
                 mode = "custom";
                 syncChips();
+                applyNow();
             }
         });
-
         tvGap1.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 gapMs = 1000L;
                 syncChips();
+                applyNow();
             }
         });
         tvGap2.setOnClickListener(new View.OnClickListener() {
@@ -207,6 +223,7 @@ public class XuActivity extends Activity {
             public void onClick(View v) {
                 gapMs = 2000L;
                 syncChips();
+                applyNow();
             }
         });
         tvGap3.setOnClickListener(new View.OnClickListener() {
@@ -214,13 +231,14 @@ public class XuActivity extends Activity {
             public void onClick(View v) {
                 gapMs = 3000L;
                 syncChips();
+                applyNow();
             }
         });
 
         syncChips();
         setContentView(root);
 
-        ticker = new android.os.Handler();
+        ticker = new Handler();
         ticker.post(new Runnable() {
             @Override
             public void run() {
@@ -228,6 +246,12 @@ public class XuActivity extends Activity {
                 ticker.postDelayed(this, 1500L);
             }
         });
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (ticker != null) ticker.removeCallbacksAndMessages(null);
     }
 
     private void startXu() {
@@ -244,32 +268,41 @@ public class XuActivity extends Activity {
         cfg.onSeq = cfg.onSeq + 1;
         ConfigStore.writeJson(this, cfg.toJson());
         if (tvState != null) {
-            tvState.setText("状态：发送中");
+            tvState.setText("运行中");
             tvState.setTextColor(0xFF22C55E);
         }
-        if (!alive()) {
-            toast("模块没启动：先在 LSPosed 里勾选 B站，然后重启 B站");
-            return;
-        }
-        openRoom();
+        if (!alive()) toast("模块没启动：先在 LSPosed 里勾选 B站，然后重启 B站");
     }
 
     private void stopXu() {
         ConfigStore.Config cfg = ConfigStore.load(this);
-        cfg.oneClick = false;
         cfg.enabled = false;
         cfg.offSeq = cfg.offSeq + 1;
         ConfigStore.writeJson(this, cfg.toJson());
         if (tvState != null) {
-            tvState.setText("状态：未开启");
+            tvState.setText("已停止");
             tvState.setTextColor(0xFF8B96A5);
         }
     }
 
-    /** 右上角返回：退出徐静雨档位，回到普通模式 */
+    /** 改了内容/间隔立刻生效：重开当前档位 */
+    private void applyNow() {
+        ConfigStore.Config cfg = ConfigStore.load(this);
+        if (!cfg.oneClick) return;
+        cfg.oneClickMode = mode;
+        cfg.oneIntervalMs = gapMs;
+        if (etCustom != null) {
+            String t = etCustom.getText().toString().trim();
+            if (t.length() > 0) cfg.oneClickCustom = t;
+        }
+        cfg.onSeq = cfg.onSeq + 1;
+        ConfigStore.writeJson(this, cfg.toJson());
+    }
+
     private void exitToNormal() {
         ConfigStore.Config cfg = ConfigStore.load(this);
         cfg.oneClick = false;
+        cfg.enabled = false;
         cfg.offSeq = cfg.offSeq + 1;
         ConfigStore.writeJson(this, cfg.toJson());
         startActivity(new Intent(this, ConfigActivity.class));
@@ -303,9 +336,7 @@ public class XuActivity extends Activity {
         for (int i = 0; i < all.length; i++) {
             boolean on = keys[i].equals(mode);
             all[i].setTextColor(on ? 0xFFFFFFFF : 0xFF8B96A5);
-            all[i].setBackground(on
-                    ? box(((accent & 0x00FFFFFF) | 0xEE000000), dp(10))
-                    : box(0xFF11161C, dp(10)));
+            all[i].setBackground(on ? box(accent, dp(10)) : box(0xFF11161C, dp(10)));
         }
         if (etCustom != null) {
             etCustom.setVisibility("custom".equals(mode) ? View.VISIBLE : View.GONE);
@@ -313,16 +344,12 @@ public class XuActivity extends Activity {
         TextView[] gs = {tvGap1, tvGap2, tvGap3};
         long[] vals = {1000L, 2000L, 3000L};
         for (int i = 0; i < gs.length; i++) {
-            if (gs[i] == null) continue;
             boolean on = vals[i] == gapMs;
             gs[i].setTextColor(on ? 0xFFFFFFFF : 0xFF8B96A5);
-            gs[i].setBackground(on
-                    ? box(((accent & 0x00FFFFFF) | 0xEE000000), dp(10))
-                    : box(0xFF11161C, dp(10)));
+            gs[i].setBackground(on ? box(accent, dp(10)) : box(0xFF11161C, dp(10)));
         }
     }
 
-    /** 显示模块回报的实时条数与错误码 */
     private void refreshStat() {
         if (tvStat == null) return;
         android.content.SharedPreferences sp = getSharedPreferences("blth_stat", MODE_PRIVATE);
@@ -331,16 +358,15 @@ public class XuActivity extends Activity {
         long ts = sp.getLong("ts", 0L);
         String txt = sp.getString("text", "");
         if (ts == 0) {
-            tvStat.setText("已发 0 条（还没有回报，先确认模块已启动）");
+            tvStat.setText("已发 0 条（模块还没回报，先确认 B站 已重启）");
             tvStat.setTextColor(0xFF8B96A5);
             return;
         }
-        String tail = code == 0 ? "成功" : ("失败 code=" + code);
-        tvStat.setText("已发 " + n + " 条 · 最近：" + txt + " · " + tail);
+        tvStat.setText("已发 " + n + " 条 · 最近：" + txt
+                + " · " + (code == 0 ? "成功" : ("失败 code=" + code)));
         tvStat.setTextColor(code == 0 ? 0xFF22C55E : 0xFFF87171);
     }
 
-    // ===== 控件 =====
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
@@ -373,19 +399,12 @@ public class XuActivity extends Activity {
         b.setAllCaps(false);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         b.setTextColor(0xFFFFFFFF);
-        b.setBackground(box(((accent & 0x00FFFFFF) | 0xEE000000), dp(12)));
+        b.setBackground(box(accent, dp(12)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
         lp.topMargin = dp(10);
         b.setLayoutParams(lp);
         return b;
-    }
-
-    private TextView ghost(String s) {
-        TextView t = text(s, 13, 0xFFFF6B6B, false);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(0, dp(10), 0, dp(10));
-        return t;
     }
 
     private TextView label(String s) {

@@ -10,8 +10,8 @@ android {
         applicationId "com.blth.newdanmaku"
         minSdk 26
         targetSdk 34
-        versionCode 22
-        versionName "0.7.4"
+        versionCode 23
+        versionName "0.7.5"
     }
 
     buildTypes {
