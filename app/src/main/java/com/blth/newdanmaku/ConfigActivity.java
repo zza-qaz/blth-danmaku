@@ -56,6 +56,7 @@ public class ConfigActivity extends Activity {
     private FrameLayout root;
     private LinearLayout bodyBox, powerRow;
     private Switch swPower;
+    private boolean syncingSwitch = false;
     private int bodyFullH = 0;
     private LinearLayout column;
     private SwipePager pager;
@@ -299,7 +300,7 @@ public class ConfigActivity extends Activity {
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         texts.setPadding(dp(10), 0, dp(6), 0);
-        TextView name = text("徐静雨 · 每秒一条", 14, 0xFFE8ECF1, true);
+        TextView name = text("弹幕模块", 14, 0xFFE8ECF1, true);
         texts.addView(name);
         tvModule = text("模块状态检测中…", 11, 0xFF8B96A5, false);
         texts.addView(tvModule);
@@ -311,6 +312,7 @@ public class ConfigActivity extends Activity {
         swPower.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(android.widget.CompoundButton b, boolean on) {
+                if (syncingSwitch) return;
                 if (on) {
                     turnOn();
                 } else {
@@ -348,7 +350,7 @@ public class ConfigActivity extends Activity {
         cfg.offSeq = cfg.offSeq + 1;
         ConfigStore.writeJson(this, cfg.toJson());
         if (tvModule != null) {
-            tvModule.setText("已关闭");
+            tvModule.setText("已停止发送");
             tvModule.setTextColor(0xFF8B96A5);
         }
         collapseUi();
@@ -400,6 +402,9 @@ public class ConfigActivity extends Activity {
         va.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator a) {
+                syncingSwitch = true;
+                if (swPower != null) swPower.setChecked(false);
+                syncingSwitch = false;
                 bodyBox.setVisibility(View.GONE);
                 LinearLayout.LayoutParams p =
                         (LinearLayout.LayoutParams) bodyBox.getLayoutParams();
@@ -429,6 +434,9 @@ public class ConfigActivity extends Activity {
     /** 展开：整块从 0 撑回去，卡片再依次浮入 */
     private void expandUi() {
         if (bodyBox == null) return;
+        syncingSwitch = true;
+        if (swPower != null) swPower.setChecked(true);
+        syncingSwitch = false;
         int target = bodyFullH > 0 ? bodyFullH : root.getHeight();
 
         bodyBox.setVisibility(View.VISIBLE);
@@ -891,7 +899,7 @@ public class ConfigActivity extends Activity {
         String txt;
         if (!on) {
             color = 0xFF6B7684;
-            txt = "模块：已关闭";
+            txt = "已停止发送";
         } else if (alive) {
             color = 0xFF22C55E;
             txt = "模块：已启动";

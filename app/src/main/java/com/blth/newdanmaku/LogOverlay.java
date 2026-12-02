@@ -300,7 +300,6 @@ public final class LogOverlay {
     /** ===== 对外：日志与进度 ===== */
     public static void log(String msg) {
         XposedBridge.log(msg);
-        if (!keyInfo(msg)) return;
         // 同步一份到 App 进程的日志文件，App 里可直接导出，不用去 LSPosed 翻
         final String line = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
                 .format(new Date()) + "  " + msg;
@@ -318,6 +317,7 @@ public final class LogOverlay {
                 }
             }).start();
         }
+        if (!keyInfo(msg)) return;
         synchronized (LOCK) {
             LINES.add(msg);
             while (LINES.size() > MAX_LIST) LINES.remove(0);

@@ -150,7 +150,7 @@ public final class DanmakuTask {
                     } catch (Throwable ignored) {
                     }
                     try {
-                        Thread.sleep(1500L);
+                        Thread.sleep(1000L);
                     } catch (Throwable ignored) {
                     }
                 }
