@@ -44,6 +44,8 @@ public class ConfigActivity extends Activity {
     private int accent = 0xFF3B82F6;
     private int bgColor = 0xFF0E1116;
     private String bgUri = "";
+    private boolean glassOn = true;
+    private Switch swGlass;
 
     private FrameLayout root;
     private LinearLayout column;
@@ -75,6 +77,7 @@ public class ConfigActivity extends Activity {
         accent = c.accentColor;
         bgColor = c.bgColor;
         bgUri = c.bgUri;
+        glassOn = c.glass;
         screenW = getResources().getDisplayMetrics().widthPixels;
 
         getWindow().setStatusBarColor(bgColor);
@@ -122,6 +125,7 @@ public class ConfigActivity extends Activity {
         setTab(0);
         setContentView(root);
         applyBackground();
+        applyGlass();
     }
 
     private FrameLayout.LayoutParams match() {
@@ -373,7 +377,7 @@ public class ConfigActivity extends Activity {
         authorRow.addView(info);
         card1.addView(authorRow);
 
-        Button gh = solidButton("GitHub · zza-qaz/blth-danmaku");
+        Button gh = solidButton("打开 GitHub 仓库");
         gh.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -385,23 +389,34 @@ public class ConfigActivity extends Activity {
         animIn(card1, 0);
 
         LinearLayout card2 = card();
-        card2.addView(label("主题色"));
-        LinearLayout colors = new LinearLayout(this);
-        colors.setOrientation(LinearLayout.HORIZONTAL);
-        int[] palette = {0xFF3B82F6, 0xFF22C55E, 0xFFF59E0B, 0xFFEF4444, 0xFFA855F7};
-        for (int col : palette) {
-            colors.addView(colorDot(col, true), dotLp());
-        }
-        card2.addView(colors);
+        card2.addView(label("主题色（12 色，点一下切换）"));
+        int[] palette = {0xFF3B82F6, 0xFF6366F1, 0xFFA855F7, 0xFFEC4899,
+                0xFFEF4444, 0xFFF97316, 0xFFF59E0B, 0xFF84CC16,
+                0xFF22C55E, 0xFF14B8A6, 0xFF06B6D4, 0xFF64748B};
+        card2.addView(colorGrid(palette, true));
+
+        Button dyn = solidButton("从壁纸取色（仿 Material You 动态取色）");
+        dyn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                int c = pickFromWallpaper();
+                if (c == 0) {
+                    toast("取色失败，换个壁纸再试");
+                    return;
+                }
+                accent = c;
+                saveAndRedraw();
+            }
+        });
+        card2.addView(dyn);
 
         card2.addView(label("背景"));
-        LinearLayout bgs = new LinearLayout(this);
-        bgs.setOrientation(LinearLayout.HORIZONTAL);
-        int[] bgsColors = {0xFF0E1116, 0xFF1A1F27, 0xFF000000};
-        for (int col : bgsColors) {
-            bgs.addView(colorDot(col, false), dotLp());
-        }
-        card2.addView(bgs);
+        int[] bgsColors = {0xFF0E1116, 0xFF14181F, 0xFF1A1F27, 0xFF000000,
+                0xFF0B1020, 0xFF12100E};
+        card2.addView(colorGrid(bgsColors, false));
+
+        card2.addView(label("玻璃效果"));
+        swGlass = addSwitch(card2, "液态玻璃（背景模糊 + 半透卡片）", glassOn);
 
         Button pick = solidButton("从相册选背景图");
         pick.setOnClickListener(new View.OnClickListener() {
@@ -649,6 +664,7 @@ public class ConfigActivity extends Activity {
         c.accentColor = accent;
         c.bgUri = bgUri;
         c.bgColor = bgColor;
+        c.glass = swGlass != null ? swGlass.isChecked() : old.glass;
         c.clearSeq = old.clearSeq;
         return c;
     }
@@ -719,7 +735,12 @@ public class ConfigActivity extends Activity {
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(round(0xE61A1F27, dp(14)));
+        GradientDrawable gd = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{glassOn ? 0xCC20262F : 0xE61A1F27, glassOn ? 0xB31A1F27 : 0xE61A1F27});
+        gd.setCornerRadius(dp(18));
+        gd.setStroke(dp(1), glassOn ? 0x33FFFFFF : 0x00000000);
+        c.setBackground(gd);
         c.setPadding(dp(14), dp(14), dp(14), dp(14));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -865,6 +886,99 @@ public class ConfigActivity extends Activity {
         return d;
     }
 
+    /** 真磨砂：窗口背景加模糊（Android 12+），配合半透卡片 */
+    private void applyGlass() {
+        try {
+            android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+            if (glassOn && android.os.Build.VERSION.SDK_INT >= 31) {
+                lp.flags |= android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+                lp.setBlurBehindRadius((int) (28 * getResources().getDisplayMetrics().density / 1.5f));
+            } else {
+                lp.flags &= ~android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+            }
+            getWindow().setAttributes(lp);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 12 色网格：6 个一行，两行 */
+    private LinearLayout colorGrid(int[] colors, boolean isAccent) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout row = null;
+        for (int i = 0; i < colors.length; i++) {
+            if (i % 6 == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setPadding(0, dp(4), 0, dp(4));
+                wrap.addView(row);
+            }
+            row.addView(colorDot(colors[i], isAccent), dotLp());
+        }
+        return wrap;
+    }
+
+    /** 从当前壁纸里挑一个最饱和的主色（仿 Material You 动态取色） */
+    private int pickFromWallpaper() {
+        try {
+            android.app.WallpaperManager wm = android.app.WallpaperManager.getInstance(this);
+            android.graphics.drawable.Drawable d = wm.getDrawable();
+            if (d == null) return 0;
+            android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(48, 96,
+                    android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas cv = new android.graphics.Canvas(bm);
+            d.setBounds(0, 0, 48, 96);
+            d.draw(cv);
+            int[] px = new int[48 * 96];
+            bm.getPixels(px, 0, 48, 0, 0, 48, 96);
+            bm.recycle();
+            long[] acc = new long[24];
+            int[] sample = new int[24];
+            for (int p : px) {
+                int r = (p >> 16) & 0xFF, g = (p >> 8) & 0xFF, bl = p & 0xFF;
+                int max = Math.max(r, Math.max(g, bl));
+                int min = Math.min(r, Math.min(g, bl));
+                float sat = max == 0 ? 0 : (max - min) / (float) max;
+                if (max < 60 || sat < 0.25f) continue;
+                int hueBin = (int) (hueOf(r, g, bl) / 15) % 24;
+                acc[hueBin] += (long) (sat * 100);
+                sample[hueBin] += p;
+            }
+            int best = -1, cnt = 0;
+            for (int i = 0; i < 24; i++) {
+                if (acc[i] > cnt) {
+                    cnt = (int) acc[i];
+                    best = i;
+                }
+            }
+            if (best < 0) return 0;
+            int c0 = sample[best];
+            int r = (c0 >> 16) & 0xFF, g = (c0 >> 8) & 0xFF, b0 = c0 & 0xFF;
+            // 提亮/压暗到适合做主题色的亮度
+            float lum = (0.299f * r + 0.587f * g + 0.114f * b0) / 255f;
+            float k = lum < 0.55f ? 0.55f / Math.max(0.1f, lum) : 1f;
+            if (lum > 0.75f) k = 0.75f / lum;
+            int rr = Math.min(255, (int) (r * k)), gg = Math.min(255, (int) (g * k)),
+                    bb = Math.min(255, (int) (b0 * k));
+            return 0xFF000000 | (rr << 16) | (gg << 8) | bb;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    private static float hueOf(int r, int g, int b) {
+        float max = Math.max(r, Math.max(g, b));
+        float min = Math.min(r, Math.min(g, b));
+        float d = max - min;
+        if (d == 0) return 0;
+        float h;
+        if (max == r) h = ((g - b) / d) % 6;
+        else if (max == g) h = (b - r) / d + 2;
+        else h = (r - g) / d + 4;
+        h *= 60;
+        return h < 0 ? h + 360 : h;
+    }
+
     private void applyBackground() {
         if (bgUri != null && bgUri.length() > 0) {
             try {
@@ -879,7 +993,8 @@ public class ConfigActivity extends Activity {
             } catch (Throwable ignore) {
             }
         }
-        root.setBackgroundColor(bgColor);
+        root.setBackgroundColor(glassOn
+                ? ((bgColor & 0x00FFFFFF) | 0xD9000000) : bgColor);
     }
 
     private String fmtSec(long ms) {
