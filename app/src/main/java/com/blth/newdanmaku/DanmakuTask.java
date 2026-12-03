@@ -246,7 +246,29 @@ public final class DanmakuTask {
 
     public static void stopTask() {
         sStop = true;
+        sPaused = false;
         LogOverlay.log(MainHook.TAG + " 任务已停止");
+    }
+
+    /** 停止后重新开始：等上一轮线程真的退出再启动，避免"点了没反应" */
+    public static void restart() {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                long t0 = System.currentTimeMillis();
+                while (sRunning && System.currentTimeMillis() - t0 < 8000L) {
+                    try {
+                        Thread.sleep(120L);
+                    } catch (InterruptedException ignored) {
+                    }
+                }
+                sPaused = false;
+                sStop = false;
+                sRunning = false;
+                LogOverlay.log(MainHook.TAG + " 任务重新开始");
+                startRun(0L);
+            }
+        }, "blth-restart").start();
     }
 
     private static void waitIfPaused() {
@@ -301,6 +323,7 @@ public final class DanmakuTask {
                 }
                 if (sRunning) return;
                 sRunning = true;
+                sStop = false;
                 try {
                     Object client = XposedHelpers.newInstance(
                             XposedHelpers.findClass("okhttp3.OkHttpClient", sCl), new Object[0]);

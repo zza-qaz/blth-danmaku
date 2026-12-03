@@ -71,7 +71,8 @@ public final class LogOverlay {
     private static View sCard;
     private static View sBar;
     private static View sGrip;
-    private static TextView tvState, tvRoom, tvLabel, tvProgress, tvText, tvLines, tvPause;
+    private static TextView tvState, tvRoom, tvLabel, tvProgress, tvText, tvLines, tvPause, tvStop;
+    private static boolean sStoppedByUser = false;
     private static View dot, fill;
     private static FrameLayout track;
 
@@ -193,6 +194,7 @@ public final class LogOverlay {
         tvText = null;
         tvLines = null;
         tvPause = null;
+        tvStop = null;
         dot = null;
         fill = null;
         track = null;
@@ -206,6 +208,9 @@ public final class LogOverlay {
         }
     }
 
+    private static volatile boolean sLastOverlay = true;
+
+    /** 常驻自检：跟随「模块开关 / 悬浮窗开关 / 关闭序号」实时增删面板，可逆 */
     private static void startSelfCheck(final Context ctx) {
         if (sSelfCheckStarted) return;
         sSelfCheckStarted = true;
@@ -216,18 +221,48 @@ public final class LogOverlay {
                     try {
                         ConfigStore.Config c = ConfigStore.load(ctx);
                         if (sSelfOff < 0) sSelfOff = c.offSeq;
-                        if (c.offSeq != sSelfOff || !c.enabled) {
-                            sSelfOff = c.offSeq;
-                            sKilled = true;
-                            DanmakuTask.stopTask();
-                            destroyPanel();
-                            XposedBridge.log(MainHook.TAG + " 自检：模块已关闭，面板移除");
-                            return;
+                        boolean revoke = c.offSeq != sSelfOff;
+
+                        if (!c.enabled) {
+                            // 模块总开关关掉：停任务 + 收掉悬浮窗（但线程继续活着，等它重新打开）
+                            if (!sKilled) {
+                                sKilled = true;
+                                DanmakuTask.stopTask();
+                                removePanelNow();
+                                XposedBridge.log(MainHook.TAG + " 自检：模块已关闭，面板移除");
+                            }
+                        } else {
+                            if (sKilled) {
+                                sKilled = false;
+                                XposedBridge.log(MainHook.TAG + " 自检：模块重新开启");
+                            }
+                            if (revoke) {
+                                sSelfOff = c.offSeq;
+                                DanmakuTask.stopTask();
+                                removePanelNow();
+                                XposedBridge.log(MainHook.TAG + " 自检：收到关闭序号，面板移除");
+                            }
+                            if (c.overlayOn) {
+                                if (sRoot == null || !sRoot.isAttachedToWindow()) {
+                                    if (Settings.canDrawOverlays(ctx)) {
+                                        post(new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                if (!sKilled) ensurePanel(sAppCtx != null ? sAppCtx : ctx);
+                                            }
+                                        });
+                                    }
+                                }
+                            } else if (sRoot != null) {
+                                // App 里关掉「显示悬浮窗」→ 立即收起；再打开会自动回来
+                                removePanelNow();
+                            }
                         }
+                        sLastOverlay = c.overlayOn;
                     } catch (Throwable ignored) {
                     }
                     try {
-                        Thread.sleep(1500L);
+                        Thread.sleep(1200L);
                     } catch (Throwable ignored) {
                     }
                 }
@@ -235,6 +270,16 @@ public final class LogOverlay {
         }, "blth-selfcheck");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** UI 线程安全地移除面板（不动 sKilled） */
+    private static void removePanelNow() {
+        post(new Runnable() {
+            @Override
+            public void run() {
+                removeNow();
+            }
+        });
     }
 
     private static View buildPanel(Context ctx) {
@@ -360,16 +405,31 @@ public final class LogOverlay {
         });
         row.addView(tvPause, pillLp(ctx, false));
 
-        TextView stop = pill(ctx, "停止", C_BAD, 0x1ADC2626);
-        stop.setOnClickListener(new View.OnClickListener() {
+        tvStop = pill(ctx, "停止", C_BAD, 0x1ADC2626);
+        tvStop.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                DanmakuTask.stopTask();
-                if (tvState != null) tvState.setText("已停止");
-                if (dot != null) setDotColor(C_BAD);
+                if (sStoppedByUser) {
+                    // 已停止状态：再点就是重新开始
+                    sStoppedByUser = false;
+                    tvStop.setText("停止");
+                    if (tvState != null) tvState.setText("正在运行");
+                    if (dot != null) setDotColor(C_OK);
+                    if (tvPause != null) {
+                        tvPause.setText("暂停");
+                        tvPause.setEnabled(true);
+                    }
+                    DanmakuTask.restart();
+                } else {
+                    sStoppedByUser = true;
+                    tvStop.setText("开始");
+                    DanmakuTask.stopTask();
+                    if (tvState != null) tvState.setText("已停止");
+                    if (dot != null) setDotColor(C_BAD);
+                }
             }
         });
-        row.addView(stop, pillLp(ctx, false));
+        row.addView(tvStop, pillLp(ctx, false));
 
         TextView clear = pill(ctx, "清空", 0xFF4B5563, 0x14000000);
         clear.setOnClickListener(new View.OnClickListener() {
