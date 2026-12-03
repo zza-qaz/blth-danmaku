@@ -52,6 +52,10 @@ public final class LogOverlay {
     private static View sRoot;               // 唯一的面板实例
     private static boolean sKilled = false;  // 点过关闭 → 本次进程内不再自动出现
     private static boolean sCollapsed = false;
+    private static int sUserW = 0;           // 用户拖柄缩放后的宽（0=未缩放）
+    private static int sUserH = 0;           // 用户拖柄缩放后的高（0=跟随内容）
+    private static View sPill, sGrip;        // 缩放手柄
+    private static TextView sMinBtn;         // 折叠按钮
 
     private static int sSelfOff = -1;
     private static boolean sSelfCheckStarted = false;
@@ -179,6 +183,8 @@ public final class LogOverlay {
         tvLines = null;
         btnPause = null;
         body = null;
+        sMinBtn = null;
+        sPill = null;
     }
 
     /** 只更新布局，不新建 */
@@ -244,12 +250,11 @@ public final class LogOverlay {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         final TextView min = iconBtn(ctx, sCollapsed ? "▸" : "▾");
+        sMinBtn = min;
         min.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                sCollapsed = !sCollapsed;
-                if (body != null) body.setVisibility(sCollapsed ? View.GONE : View.VISIBLE);
-                min.setText(sCollapsed ? "▸" : "▾");
+                setCollapsed(!sCollapsed, v.getContext());
             }
         });
         head.addView(min);
@@ -397,12 +402,16 @@ public final class LogOverlay {
                                 startH + (int) (e.getRawY() - downY));
                         sLp.width = w;
                         sLp.height = h;
+                        sUserW = w;
+                        sUserH = h;
                         applyLayout();
                         return true;
                 }
                 return false;
             }
         });
+        sPill = grip;
+        grip.setVisibility(sCollapsed ? View.GONE : View.VISIBLE);
         shell.addView(grip, glp);
 
         // ---- 标题栏拖拽：只改坐标 ----
@@ -441,6 +450,31 @@ public final class LogOverlay {
         });
 
         return shell;
+    }
+
+    /** 收纳/展开：收纳后窗口收缩成一条小胶囊，绝不留下大块空白 */
+    private static void setCollapsed(final boolean collapse, final Context ctx) {
+        sCollapsed = collapse;
+        post(new Runnable() {
+            @Override
+            public void run() {
+                if (body != null) body.setVisibility(collapse ? View.GONE : View.VISIBLE);
+                if (sPill != null) sPill.setVisibility(collapse ? View.GONE : View.VISIBLE);
+                if (sMinBtn != null) sMinBtn.setText(collapse ? "▸" : "▾");
+                if (sLp == null) return;
+                int screenW = ctx == null ? 1080 : ctx.getResources().getDisplayMetrics().widthPixels;
+                if (collapse) {
+                    // 宽度收成窄条、高度完全跟着内容走
+                    sLp.width = Math.min(dp(null, 132), (int) (screenW * 0.36f));
+                    sLp.height = WindowManager.LayoutParams.WRAP_CONTENT;
+                } else {
+                    sLp.width = sUserW > 0 ? sUserW : Math.min(dp(null, 300), (int) (screenW * 0.86f));
+                    sLp.height = sUserH > 0 ? sUserH : WindowManager.LayoutParams.WRAP_CONTENT;
+                }
+                applyLayout();
+                if (sRoot != null) sRoot.requestLayout();
+            }
+        });
     }
 
     /** 松手后贴到最近的左右边（值动画改 x，不重建窗口） */
