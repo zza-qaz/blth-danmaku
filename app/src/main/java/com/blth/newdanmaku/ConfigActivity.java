@@ -351,8 +351,7 @@ public class ConfigActivity extends Activity {
         top.addView(swPower);
 
         row.addView(top);
-
-""        return row;
+        return row;
     }
 
     /** 拨到开：总电源打开，模块按当前设置开始发送 */
