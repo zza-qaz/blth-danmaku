@@ -45,6 +45,7 @@ import java.util.Locale;
 public class ConfigActivity extends Activity {
 
     private static final String GITHUB = "https://github.com/zza-qaz/blth-danmaku";
+    private static final String DOUBAO = "https://www.doubao.com/";
     private static final String KEYWORD = "雨说体育徐静雨";
 
     private int accent = 0xFF3B82F6;
@@ -868,16 +869,26 @@ public class ConfigActivity extends Activity {
         LinearLayout authorRow = new LinearLayout(this);
         authorRow.setOrientation(LinearLayout.HORIZONTAL);
         authorRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView avatar = text("Z", 18, Color.WHITE, true);
+        TextView avatar = text("豆", 18, Color.WHITE, true);
         avatar.setGravity(Gravity.CENTER);
         avatar.setBackground(round(accent, dp(22)));
         authorRow.addView(avatar, new LinearLayout.LayoutParams(dp(44), dp(44)));
         LinearLayout info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
         info.setPadding(dp(12), 0, 0, 0);
-        info.addView(text("zza-qaz", 15, 0xFFE8ECF1, true));
-        info.addView(text("BLTH 弹幕模块作者", 11, 0xFF8B96A5, false));
-        authorRow.addView(info);
+        info.addView(text("豆包", 15, 0xFFE8ECF1, true));
+        info.addView(text("作者 · 点这里打开豆包官网", 11, 0xFF8B96A5, false));
+        authorRow.addView(info, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView arrow = text("↗", 15, 0xFF8B96A5, false);
+        authorRow.addView(arrow);
+        authorRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                open(DOUBAO);
+            }
+        });
         card1.addView(authorRow);
 
         Button exportLog = solidButton("导出日志（txt）");
@@ -902,7 +913,7 @@ public class ConfigActivity extends Activity {
         });
         card1.addView(clearLog);
 
-        Button gh = solidButton("打开 GitHub 仓库");
+        Button gh = ghostButton("仓库：" + GITHUB.replace("https://github.com/", ""));
         gh.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -910,6 +921,7 @@ public class ConfigActivity extends Activity {
             }
         });
         card1.addView(gh);
+
         page.addView(card1);
         animIn(card1, 0);
 
