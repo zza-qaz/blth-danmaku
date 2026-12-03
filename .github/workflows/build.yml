@@ -2,7 +2,7 @@ name: Build Module
 
 on:
   push:
-    branches: [ main, dev, kotlin-try ]
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -18,15 +18,8 @@ jobs:
         with:
           gradle-version: 8.7
       - name: Build debug apk
-        run: |
-          if [ "${{ github.ref_name }}" = "main" ]; then
-            gradle assembleDebug --no-daemon --stacktrace
-          else
-            gradle assembleDebug --no-daemon --stacktrace \
-              -PappIdSuffix=.$(echo ${GITHUB_REF_NAME} | tr '-' '_') \
-              -PverSuffix=-${GITHUB_REF_NAME}
-          fi
+        run: gradle assembleDebug --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: BLTH-Danmaku-${{ github.ref_name }}
+          name: BLTH-Danmaku-debug-apk
           path: app/build/outputs/apk/debug/*.apk
