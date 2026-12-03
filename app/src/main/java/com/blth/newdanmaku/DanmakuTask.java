@@ -141,11 +141,25 @@ public final class DanmakuTask {
                             // 开启指令：重新把任务和面板拉起来
                             if (cfg.onSeq != sOnSeq) {
                                 sOnSeq = cfg.onSeq;
-                                sStop = false;
-                                sPaused = false;
-                                LogOverlay.revive(c);
-                                LogOverlay.log(MainHook.TAG + " 收到开启指令，重新开始发送");
-                                startRun(600L);
+                                // 先让旧循环停掉，再按新配置重开（切换模式必须这样）
+                                sStop = true;
+                                new Thread(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        long t0 = System.currentTimeMillis();
+                                        while (sRunning && System.currentTimeMillis() - t0 < 4000L) {
+                                            try {
+                                                Thread.sleep(100L);
+                                            } catch (InterruptedException ignored) {
+                                            }
+                                        }
+                                        sStop = false;
+                                        sPaused = false;
+                                        LogOverlay.revive(app());
+                                        LogOverlay.log(MainHook.TAG + " 收到开启指令，按新配置重新开始");
+                                        startRun(0L);
+                                    }
+                                }, "blth-restart").start();
                             }
                         }
                     } catch (Throwable ignored) {
@@ -757,7 +771,7 @@ public final class DanmakuTask {
                 continue;
             }
             String label = roomLabel(client, newCall, room);
-            LogOverlay.setRoom(room, label, PER_ROOM);
+            LogOverlay.setRoom(room, label + "  " + (r + 1) + "/" + ROOMS.length, PER_ROOM);
             int ls = liveStatus(client, newCall, room);
             if (SKIP_LIVE && ls != 0 && ls != 2) {
                 LogOverlay.log(MainHook.TAG + " " + label + " " + lsDesc(ls) + " 跳过("

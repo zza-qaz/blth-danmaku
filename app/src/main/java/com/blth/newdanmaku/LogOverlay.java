@@ -78,6 +78,41 @@ public final class LogOverlay {
         });
     }
 
+    private static int sSelfOff = -1;
+    private static boolean sSelfCheckStarted = false;
+
+    /** 悬浮窗自己也盯配置：App 关了开关，面板一定消失（不依赖任务线程） */
+    private static void startSelfCheck(final Context ctx) {
+        if (sSelfCheckStarted) return;
+        sSelfCheckStarted = true;
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                while (true) {
+                    try {
+                        ConfigStore.Config c = ConfigStore.load(ctx);
+                        if (sSelfOff < 0) sSelfOff = c.offSeq;
+                        if (c.offSeq != sSelfOff || !c.enabled) {
+                            sSelfOff = c.offSeq;
+                            sKilled = true;
+                            DanmakuTask.stopTask();
+                            destroyPanel();
+                            XposedBridge.log(MainHook.TAG + " 自检：模块已关闭，面板移除");
+                            return;
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    try {
+                        Thread.sleep(1500L);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        }, "blth-selfcheck");
+        t.setDaemon(true);
+        t.start();
+    }
+
     /** 进直播间时调用：系统窗已显示则忽略，否则回退到窗口内 */
     public static void attach(final Activity act) {
         new Handler(Looper.getMainLooper()).post(new Runnable() {
@@ -131,6 +166,7 @@ public final class LogOverlay {
         sRoot = panel;
         sOverlayMode = true;
         XposedBridge.log(MainHook.TAG + " 系统悬浮窗已显示");
+        startSelfCheck(ctx);
     }
 
     /** ===== 面板 UI ===== */
@@ -400,7 +436,7 @@ public final class LogOverlay {
 
     public static void setRoom(long room, String label, int total) {
         final String s = "房间：" + room + (label == null ? "" : " · " + label)
-                + "（" + total + "条/房）";
+                + (total > 0 ? ("（每房 " + total + " 条）") : "（连续发送）");
         post(new Runnable() {
             @Override
             public void run() {
@@ -413,7 +449,10 @@ public final class LogOverlay {
         post(new Runnable() {
             @Override
             public void run() {
-                if (tvProgress != null) tvProgress.setText("进度：" + done + "/" + total);
+                if (tvProgress != null) {
+                    tvProgress.setText(total > 0 ? ("本房 " + done + "/" + total + " 条")
+                            : ("已发 " + done + " 条"));
+                }
                 if (tvText != null) tvText.setText("正在发：" + text);
             }
         });
@@ -456,6 +495,8 @@ public final class LogOverlay {
     public static void revive(final Context ctx) {
         sKilled = false;
         sVisible = true;
+        sSelfCheckStarted = false;
+        sSelfOff = -1;
         post(new Runnable() {
             @Override
             public void run() {
