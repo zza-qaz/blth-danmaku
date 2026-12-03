@@ -8,21 +8,22 @@ android {
 
     // 非 main 分支构建：加 applicationId 后缀，可以和正式版共存（-PappIdSuffix=.dev）
     buildFeatures { buildConfig true }
-    def appIdSuffix = project.hasProperty('appIdSuffix') ? project.property('appIdSuffix') : ''
+    // 玻璃界面分支：默认加 .glass 后缀，和手机上已装的正式版共存
+    def appIdSuffix = project.hasProperty('appIdSuffix') ? project.property('appIdSuffix') : '.glass'
     def verSuffix = project.hasProperty('verSuffix') ? project.property('verSuffix') : ''
 
     defaultConfig {
         applicationId "com.blth.newdanmaku" + appIdSuffix
         minSdk 26
         targetSdk 34
-        versionCode 42
-        versionName "9.8.3" + verSuffix
+        versionCode 43
+        versionName "9.9.0" + verSuffix
         manifestPlaceholders = [providerAuthority: "com.blth.newdanmaku" + appIdSuffix + ".config"]
         buildConfigField "String", "PROVIDER_AUTHORITY", "\"com.blth.newdanmaku" + appIdSuffix + ".config\""
     }
 
     applicationVariants.all { variant ->
-        variant.resValue "string", "app_name", appIdSuffix.isEmpty() ? "BLTH 弹幕模块" : "BLTH 弹幕模块" + verSuffix.replace("-", " ")
+        variant.resValue "string", "app_name", appIdSuffix.isEmpty() ? "BLTH 弹幕模块" : "BLTH 弹幕 · 玻璃"
     }
 
     buildTypes {

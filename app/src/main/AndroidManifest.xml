@@ -9,9 +9,9 @@
         android:hasCode="true"
         android:allowBackup="false">
 
-        <!-- 配置界面（桌面图标） -->
+        <!-- 玻璃界面（桌面图标） -->
         <activity
-            android:name=".ConfigActivity"
+            android:name=".WebUiActivity"
             android:label="@string/app_name"
             android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar">
@@ -20,6 +20,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".ConfigActivity"
+            android:label="@string/app_name"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
 
         <!-- 徐静雨模式专属页 -->
         <activity
