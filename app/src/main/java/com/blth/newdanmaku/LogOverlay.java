@@ -56,6 +56,10 @@ public final class LogOverlay {
     private static int sUserH = 0;           // 用户拖柄缩放后的高（0=跟随内容）
     private static View sPill, sGrip;        // 缩放手柄
     private static TextView sMinBtn;         // 折叠按钮
+    private static FrameLayout sShell;       // 窗口根容器
+    private static View sPanelRoot;          // 面板内容
+    private static View sBar;                // 收纳后的侧边小白条
+    private static int sSaveW, sSaveH, sSaveX, sSaveY;
 
     private static int sSelfOff = -1;
     private static boolean sSelfCheckStarted = false;
@@ -185,6 +189,9 @@ public final class LogOverlay {
         body = null;
         sMinBtn = null;
         sPill = null;
+        sPanelRoot = null;
+        sBar = null;
+        sShell = null;
     }
 
     /** 只更新布局，不新建 */
@@ -232,6 +239,7 @@ public final class LogOverlay {
 
     private static View buildPanel(Context ctx) {
         FrameLayout shell = new FrameLayout(ctx);
+        sShell = shell;
         shell.setTag(WIN_TAG);
         shell.setBackground(round(0xF2141A21, dp(ctx, 14), 0xFF2C3644));
 
@@ -367,6 +375,7 @@ public final class LogOverlay {
         body.addView(row2);
 
         root.addView(body);
+        sPanelRoot = root;
         shell.addView(root, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -414,6 +423,45 @@ public final class LogOverlay {
         grip.setVisibility(sCollapsed ? View.GONE : View.VISIBLE);
         shell.addView(grip, glp);
 
+        // ---- 收纳态的侧边小白条 ----
+        final View bar = new View(ctx);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xF2FFFFFF);
+        bg.setCornerRadius(dp(ctx, 3));
+        bar.setBackground(bg);
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
+                dp(ctx, 6), dp(ctx, 64), Gravity.CENTER);
+        sBar = bar;
+        bar.setVisibility(sCollapsed ? View.VISIBLE : View.GONE);
+        bar.setOnTouchListener(new View.OnTouchListener() {
+            private float downY;
+            private boolean moved;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                if (sLp == null) return false;
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downY = e.getRawY();
+                        moved = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float dy = e.getRawY() - downY;
+                        if (Math.abs(dy) < dp(null, 5)) return true;
+                        moved = true;
+                        sLp.y = Math.max(0, sLp.y + (int) (dy));
+                        downY = e.getRawY();
+                        applyLayout();
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (!moved) setCollapsed(false, v.getContext());
+                        return true;
+                }
+                return false;
+            }
+        });
+        shell.addView(bar, blp);
+
         // ---- 标题栏拖拽：只改坐标 ----
         head.setOnTouchListener(new View.OnTouchListener() {
             private int startX, startY;
@@ -452,29 +500,52 @@ public final class LogOverlay {
         return shell;
     }
 
-    /** 收纳/展开：收纳后窗口收缩成一条小胶囊，绝不留下大块空白 */
+    /** 收纳/展开：收纳 = 贴着屏幕边缘的一条小白条，点一下展开 */
     private static void setCollapsed(final boolean collapse, final Context ctx) {
         sCollapsed = collapse;
         post(new Runnable() {
             @Override
             public void run() {
-                if (body != null) body.setVisibility(collapse ? View.GONE : View.VISIBLE);
-                if (sPill != null) sPill.setVisibility(collapse ? View.GONE : View.VISIBLE);
-                if (sMinBtn != null) sMinBtn.setText(collapse ? "▸" : "▾");
                 if (sLp == null) return;
                 int screenW = ctx == null ? 1080 : ctx.getResources().getDisplayMetrics().widthPixels;
                 if (collapse) {
-                    // 宽度收成窄条、高度完全跟着内容走
-                    sLp.width = Math.min(dp(null, 132), (int) (screenW * 0.36f));
-                    sLp.height = WindowManager.LayoutParams.WRAP_CONTENT;
+                    // 先记下展开后的尺寸和位置
+                    sSaveW = sLp.width;
+                    sSaveH = sLp.height;
+                    sSaveX = sLp.x;
+                    sSaveY = sLp.y;
+
+                    if (sPanelRoot != null) sPanelRoot.setVisibility(View.GONE);
+                    if (sPill != null) sPill.setVisibility(View.GONE);
+                    if (sBar != null) sBar.setVisibility(View.VISIBLE);
+                    if (sShell != null) sShell.setBackground(null);
+
+                    sLp.width = Math.max(dp(null, 20), Math.min(dp(null, 26), (int) (screenW * 0.07f)));
+                    sLp.height = dp(null, 80);
+                    // 贴到最近的边
+                    boolean left = (sSaveX + dp(null, 40)) < screenW / 2;
+                    sLp.x = left ? 0 : screenW - sLp.width;
+                    sLp.y = Math.max(dp(null, 8), Math.min(sSaveY,
+                            screenH(ctx) - sLp.height - dp(null, 8)));
                 } else {
-                    sLp.width = sUserW > 0 ? sUserW : Math.min(dp(null, 300), (int) (screenW * 0.86f));
-                    sLp.height = sUserH > 0 ? sUserH : WindowManager.LayoutParams.WRAP_CONTENT;
+                    if (sPanelRoot != null) sPanelRoot.setVisibility(View.VISIBLE);
+                    if (sPill != null) sPill.setVisibility(View.VISIBLE);
+                    if (sBar != null) sBar.setVisibility(View.GONE);
+                    if (sShell != null) sShell.setBackground(round(0xF2141A21, dp(null, 14), 0xFF2C3644));
+
+                    sLp.width = sSaveW > 0 ? sSaveW : Math.min(dp(null, 300), (int) (screenW * 0.86f));
+                    sLp.height = sSaveH > 0 ? sSaveH : WindowManager.LayoutParams.WRAP_CONTENT;
+                    sLp.x = Math.max(0, Math.min(sSaveX, screenW - sLp.width));
+                    sLp.y = Math.max(0, sSaveY);
                 }
                 applyLayout();
-                if (sRoot != null) sRoot.requestLayout();
             }
         });
+    }
+
+    private static int screenH(Context ctx) {
+        if (ctx == null) return 2000;
+        return ctx.getResources().getDisplayMetrics().heightPixels;
     }
 
     /** 松手后贴到最近的左右边（值动画改 x，不重建窗口） */
