@@ -73,6 +73,7 @@ public final class LogOverlay {
     private static View sGrip;
     private static TextView tvState, tvRoom, tvLabel, tvProgress, tvText, tvLines, tvPause, tvStop;
     private static boolean sStoppedByUser = false;
+    private static long sCurRoom = 0L;
     private static View dot, fill;
     private static FrameLayout track;
 
@@ -431,6 +432,16 @@ public final class LogOverlay {
         });
         row.addView(tvStop, pillLp(ctx, false));
 
+        TextView like = pill(ctx, "点赞", 0xFFB45309, 0x1AF59E0B);
+        like.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                DanmakuTask.likeTest(sCurRoom);
+                if (tvState != null && sCurRoom > 0L) tvState.setText("点赞中…");
+            }
+        });
+        row.addView(like, pillLp(ctx, false));
+
         TextView clear = pill(ctx, "清空", 0xFF4B5563, 0x14000000);
         clear.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -710,6 +721,7 @@ public final class LogOverlay {
             extra = label.replace("(", "").replace(")", "")
                     .replace("房间" + room, "").replace("房间", "").trim();
         }
+        sCurRoom = room;
         final String r = "房间 " + room;
         final String lb = extra + (total > 0 ? ("  ·  每房 " + total + " 条") : "  ·  连续发送");
         post(new Runnable() {

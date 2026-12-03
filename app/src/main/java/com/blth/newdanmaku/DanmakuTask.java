@@ -244,6 +244,31 @@ public final class DanmakuTask {
         return sPaused;
     }
 
+    /** 手动测试一次点赞（wbi 签名是否通） */
+    public static void likeTest(final long room) {
+        if (room <= 0L) {
+            LogOverlay.log(MainHook.TAG + " 点赞：还没有目标房间");
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String ck = "";
+                try {
+                    Object client = XposedHelpers.newInstance(
+                            XposedHelpers.findClass("okhttp3.OkHttpClient", sCl), new Object[0]);
+                    ck = SendAuth.fromClient(client, sCl);
+                } catch (Throwable ignored) {
+                }
+                if (ck.isEmpty()) {
+                    Context c = app();
+                    if (c != null) ck = SendAuth.cookie(c);
+                }
+                LogOverlay.log(MainHook.TAG + " 点赞测试 " + WbiLike.like(room, 1, ck));
+            }
+        }, "blth-like").start();
+    }
+
     public static void stopTask() {
         sStop = true;
         sPaused = false;
