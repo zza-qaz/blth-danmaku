@@ -36,7 +36,16 @@ import java.util.List;
  */
 public class FanClubActivity extends Activity {
 
-    private static final String HOME = "https://live.bilibili.com/";
+    /** 桌面版 UA：不加它 B站 会把 passport 重定向到 m.bilibili.com 手机站 */
+    private static final String UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            + "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    private static final String HOME = "https://passport.bilibili.com/login";
+    private static final String VIEWPORT_JS =
+            "(function(){var m=document.querySelector('meta[name=viewport]');"
+            + "if(!m){m=document.createElement('meta');m.name='viewport';"
+            + "document.head.appendChild(m);}"
+            + "m.content='width=1280,initial-scale=1';})()";
 
     private WebView web;
     private TextView status;
@@ -73,6 +82,37 @@ public class FanClubActivity extends Activity {
         title.setGravity(Gravity.CENTER);
         bar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        TextView zoom = miniBtn("放大");
+        zoom.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (web != null) web.zoomIn();
+            }
+        });
+        bar.addView(zoom);
+
+        TextView zoomOut = miniBtn("缩小");
+        zoomOut.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (web != null) web.zoomOut();
+            }
+        });
+        bar.addView(zoomOut);
+
+        TextView fit = miniBtn("整页");
+        fit.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (web == null) return;
+                int w = getResources().getDisplayMetrics().widthPixels;
+                int pct = w > 0 ? (int) Math.round(100f * w / 1280f) : 100;
+                web.setInitialScale(Math.max(20, pct));
+                web.reload();
+            }
+        });
+        bar.addView(fit);
+
         TextView reload = miniBtn("刷新");
         reload.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -97,11 +137,43 @@ public class FanClubActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        s.setUserAgentString(s.getUserAgentString().replace("; wv", ""));
+
+        // 强制桌面模式 + 允许双指缩放
+        s.setUserAgentString(UA);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(false);
+        s.setSupportZoom(true);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+        s.setTextZoom(100);
+        s.setMinimumFontSize(12);
+
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, true);
-        web.setWebViewClient(new WebViewClient());
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                // 拦掉手机站，换成桌面站，避免点登录被踢到 m 版
+                if (url != null && url.contains("://m.bilibili.com")) {
+                    view.loadUrl(url.replace("://m.bilibili.com", "://www.bilibili.com"));
+                    return true;
+                }
+                if (url != null && url.contains("passport.bilibili.com") && url.contains("/h5/")) {
+                    view.loadUrl(HOME);
+                    return true;
+                }
+                return false;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                view.evaluateJavascript(VIEWPORT_JS, null);
+            }
+        });
+        web.setInitialScale(0);
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> cb,
