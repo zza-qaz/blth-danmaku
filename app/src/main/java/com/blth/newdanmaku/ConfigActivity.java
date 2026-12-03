@@ -727,12 +727,14 @@ public class ConfigActivity extends Activity {
         page.addView(text("粉丝团房间", 18, 0xFFE8ECF1, true));
 
         LinearLayout card1 = card();
-        card1.addView(text("当前房间数：" + c.rooms.size(), 12, 0xFF8B96A5, false));
-        Button grab = solidButton("扫码登录抓粉丝团房间（待接入）");
+        card1.addView(text("当前房间数：" + c.rooms.size()
+                + (c.fanRooms.isEmpty() ? "" : "（粉丝团 " + c.fanRooms.size() + " 个）"),
+                12, 0xFF8B96A5, false));
+        Button grab = solidButton("浏览器登录抓粉丝团房间");
         grab.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                toast("扫码登录 + 自动抓取房间列表，下一版接入");
+                startActivity(new Intent(ConfigActivity.this, FanClubActivity.class));
             }
         });
         card1.addView(grab);

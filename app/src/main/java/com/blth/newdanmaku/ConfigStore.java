@@ -60,7 +60,9 @@ public final class ConfigStore {
         public boolean glass = true;   // 玻璃效果（真磨砂：窗口背景模糊 + 半透卡片）
         public int onSeq = 0;      // 点「开」时 +1，B站 进程见到新值就重新开始发送
         public int offSeq = 0;     // 点「一键关闭」时 +1，B站 进程见到新值就停任务并销毁悬浮窗
-        public int clearSeq = 0;   // 「我的」页点清空记录时 +1，B站 进程见到新值就清进度
+        public int clearSeq = 0;
+        public List<Long> fanRooms = new ArrayList<Long>();   // 粉丝团房间（扫码登录抓到的）
+        public String fanMedalsJson = "";                     // 勋章明细（名称/等级/房间）   // 「我的」页点清空记录时 +1，B站 进程见到新值就清进度
 
         public Config() {
             for (String t : DEFAULT_TEXTS) texts.add(t);
@@ -104,6 +106,10 @@ public final class ConfigStore {
                 o.put("clearSeq", clearSeq);
                 o.put("offSeq", offSeq);
                 o.put("onSeq", onSeq);
+                JSONArray fr = new JSONArray();
+                for (Long r : fanRooms) fr.put(r.longValue());
+                o.put("fanRooms", fr);
+                o.put("fanMedalsJson", fanMedalsJson);
                 return o.toString();
             } catch (Throwable t) {
                 return "{}";
@@ -136,6 +142,15 @@ public final class ConfigStore {
                 c.clearSeq = o.optInt("clearSeq", 0);
                 c.offSeq = o.optInt("offSeq", 0);
                 c.onSeq = o.optInt("onSeq", 0);
+                c.fanMedalsJson = o.optString("fanMedalsJson", "");
+                JSONArray fr2 = o.optJSONArray("fanRooms");
+                if (fr2 != null) {
+                    c.fanRooms.clear();
+                    for (int i = 0; i < fr2.length(); i++) {
+                        long v = fr2.optLong(i, 0L);
+                        if (v > 0L && !c.fanRooms.contains(v)) c.fanRooms.add(v);
+                    }
+                }
                 JSONArray fa = o.optJSONArray("finalRooms");
                 if (fa != null && fa.length() > 0) {
                     c.finalRooms.clear();

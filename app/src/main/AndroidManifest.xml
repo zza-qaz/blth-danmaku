@@ -28,6 +28,13 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
 
+        <!-- 粉丝团抓取（内置 WebView 登录） -->
+        <activity
+            android:name=".FanClubActivity"
+            android:label="@string/app_name"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
         <!-- 配置通道：B站进程 query 这里读配置 -->
         <provider
             android:name=".ConfigProvider"
