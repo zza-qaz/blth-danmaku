@@ -19,7 +19,7 @@ import de.robv.android.xposed.XposedHelpers;
 
 public final class DanmakuTask {
 
-    private static final long[] DEFAULT_ROOMS = new long[]{22971736L, 1929354969L, 21669525L, 23966955L, 4945462L,
+    public static final long[] DEFAULT_ROOMS = new long[]{22971736L, 1929354969L, 21669525L, 23966955L, 4945462L,
             23722638L, 13611387L, 2059863L, 25398130L, 3676295L, 25721937L, 506515L, 1718749125L,
             1738673759L, 32197497L, 1780365305L, 1881084481L, 122306L, 70292L, 23939275L, 2088946L,
             10485304L, 31731078L, 2160129L, 27288982L, 14552270L, 27742701L, 21520876L, 25918758L,
@@ -48,6 +48,13 @@ public final class DanmakuTask {
 
     /** ===== 以下全部由模块配置（ContentProvider 里的 JSON）驱动 ===== */
     private static long[] ROOMS = DEFAULT_ROOMS;
+
+    /** 内置 208 房（给界面展示/切换用） */
+    public static java.util.List<Long> builtinRooms() {
+        java.util.List<Long> l = new java.util.ArrayList<Long>();
+        for (long r : DEFAULT_ROOMS) l.add(r);
+        return l;
+    }
     private static long INTERVAL_MS = 1000L;
     private static int PER_ROOM = 10;
     private static long[] FINAL_ROOMS = new long[]{21669525L};

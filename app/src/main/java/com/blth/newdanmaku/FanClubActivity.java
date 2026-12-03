@@ -51,6 +51,8 @@ public class FanClubActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private static final int REQ_FILE = 1001;
     private boolean grabbed = false;
+    private String currentUname = "";
+    private TextView listBtn;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -80,6 +82,15 @@ public class FanClubActivity extends Activity {
         title.setTextColor(0xFFE8ECF1);
         title.setGravity(Gravity.CENTER);
         bar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        listBtn = miniBtn("列表");
+        listBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showSwitcher();
+            }
+        });
+        bar.addView(listBtn);
 
         TextView zoom = miniBtn("放大");
         zoom.setOnClickListener(new View.OnClickListener() {
@@ -191,6 +202,7 @@ public class FanClubActivity extends Activity {
             }
         });
         web.loadUrl(HOME);
+        refreshListBtn();
         root.addView(web, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -240,6 +252,13 @@ public class FanClubActivity extends Activity {
                 }
                 String nav = httpGet("https://api.bilibili.com/x/web-interface/nav", ck);
                 boolean login = nav != null && nav.contains("\"isLogin\":true");
+                try {
+                    JSONObject nv = new JSONObject(nav);
+                    JSONObject nd = nv.optJSONObject("data");
+                    currentUname = nd == null ? "" : nd.optString("uname", "");
+                } catch (Throwable t) {
+                    currentUname = "";
+                }
                 if (!login) {
                     ui("接口说未登录（SESSDATA 可能是游客或已失效），重新登录一次再抓");
                     return;
@@ -285,6 +304,36 @@ public class FanClubActivity extends Activity {
                 handleItems(all, "fansMedal/panel · " + totalPage + "页");
             }
         }).start();
+    }
+
+    private void refreshListBtn() {
+        try {
+            ConfigStore.Config c = ConfigStore.load(this);
+            listBtn.setText("列表：" + FanStore.displayName(c, c.activeFan));
+        } catch (Throwable t) {
+            listBtn.setText("列表");
+        }
+    }
+
+    private void showSwitcher() {
+        final ConfigStore.Config c = ConfigStore.load(this);
+        List<String> keys = FanStore.keys(c);
+        final List<String> labels = new ArrayList<String>();
+        for (String k : keys) labels.add(FanStore.displayName(c, k));
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("切换房间列表")
+                .setItems(labels.toArray(new String[0]), new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        String key = keys.get(which);
+                        FanStore.activate(c, key);
+                        ConfigStore.writeJson(FanClubActivity.this, c.toJson());
+                        refreshListBtn();
+                        toast("已切到 " + FanStore.displayName(c, key) + "，房间数 " + c.rooms.size());
+                    }
+                })
+                .setNegativeButton("取消", null)
+                .show();
     }
 
     private void ui(final String msg) {
@@ -429,11 +478,12 @@ public class FanClubActivity extends Activity {
             }
             grabbed = true;
             ConfigStore.Config c = ConfigStore.load(this);
+            String uname = currentUname == null || currentUname.isEmpty() ? "账号" : currentUname;
             c.fanRooms = new ArrayList<Long>(rooms);
-            c.fanMedalsJson = saved.toString();
-            c.rooms = new ArrayList<Long>(rooms);
+            FanStore.saveAccount(c, uname, rooms, saved.toString());
             ConfigStore.writeJson(this, c.toJson());
-            status.setText("抓到 " + rooms.size() + " 个粉丝团房间（源 " + src + "），已写入房间列表并保存");
+            status.setText("抓到 " + rooms.size() + " 个粉丝团房间，已存为「"
+                    + FanStore.displayName(c, uname) + "」并切换过去");
             toast("抓到 " + rooms.size() + " 个房间");
             new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
                 @Override

@@ -721,6 +721,27 @@ public class ConfigActivity extends Activity {
     }
 
     /** ===== 页 2：房间 ===== */
+    private void showFanSwitcher() {
+        final ConfigStore.Config c = ConfigStore.load(this);
+        final java.util.List<String> keys = FanStore.keys(c);
+        final java.util.List<String> labels = new java.util.ArrayList<String>();
+        for (String k : keys) labels.add(FanStore.displayName(c, k));
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("切换房间列表")
+                .setItems(labels.toArray(new String[0]), new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        String key = keys.get(which);
+                        FanStore.activate(c, key);
+                        ConfigStore.writeJson(ConfigActivity.this, c.toJson());
+                        toast("已切到 " + FanStore.displayName(c, key) + "（" + c.rooms.size() + " 房）");
+                        recreate();
+                    }
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
     private View pageRooms() {
         ConfigStore.Config c = ConfigStore.load(this);
         LinearLayout page = scrollPage();
@@ -738,6 +759,15 @@ public class ConfigActivity extends Activity {
             }
         });
         card1.addView(grab);
+
+        Button switcher = solidButton("切换列表：" + FanStore.displayName(c, c.activeFan));
+        switcher.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showFanSwitcher();
+            }
+        });
+        card1.addView(switcher);
         page.addView(card1);
         animIn(card1, 0);
 

@@ -62,7 +62,9 @@ public final class ConfigStore {
         public int offSeq = 0;     // 点「一键关闭」时 +1，B站 进程见到新值就停任务并销毁悬浮窗
         public int clearSeq = 0;
         public List<Long> fanRooms = new ArrayList<Long>();   // 粉丝团房间（扫码登录抓到的）
-        public String fanMedalsJson = "";                     // 勋章明细（名称/等级/房间）   // 「我的」页点清空记录时 +1，B站 进程见到新值就清进度
+        public String fanMedalsJson = "";
+        public String fanAccountsJson = "[]";   // 抓过的账号列表 [{uname, rooms, medals}]
+        public String activeFan = "";           // 当前选中的账号 uname，空=内置列表                     // 勋章明细（名称/等级/房间）   // 「我的」页点清空记录时 +1，B站 进程见到新值就清进度
 
         public Config() {
             for (String t : DEFAULT_TEXTS) texts.add(t);
@@ -110,6 +112,8 @@ public final class ConfigStore {
                 for (Long r : fanRooms) fr.put(r.longValue());
                 o.put("fanRooms", fr);
                 o.put("fanMedalsJson", fanMedalsJson);
+                o.put("fanAccountsJson", fanAccountsJson);
+                o.put("activeFan", activeFan);
                 return o.toString();
             } catch (Throwable t) {
                 return "{}";
@@ -143,6 +147,8 @@ public final class ConfigStore {
                 c.offSeq = o.optInt("offSeq", 0);
                 c.onSeq = o.optInt("onSeq", 0);
                 c.fanMedalsJson = o.optString("fanMedalsJson", "");
+                c.fanAccountsJson = o.optString("fanAccountsJson", "[]");
+                c.activeFan = o.optString("activeFan", "");
                 JSONArray fr2 = o.optJSONArray("fanRooms");
                 if (fr2 != null) {
                     c.fanRooms.clear();
