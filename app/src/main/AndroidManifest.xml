@@ -9,9 +9,9 @@
         android:hasCode="true"
         android:allowBackup="false">
 
-        <!-- 玻璃界面（桌面图标） -->
+        <!-- 原生界面（桌面图标） -->
         <activity
-            android:name=".WebUiActivity"
+            android:name=".ConfigActivity"
             android:label="@string/app_name"
             android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar">
@@ -22,7 +22,7 @@
         </activity>
 
         <activity
-            android:name=".ConfigActivity"
+            android:name=".WebUiActivity"
             android:label="@string/app_name"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
