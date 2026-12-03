@@ -144,7 +144,8 @@ public final class LogOverlay {
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 android.graphics.PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
         lp.x = dp(ctx, 8);
@@ -500,24 +501,25 @@ public final class LogOverlay {
         return shell;
     }
 
-    /** 收纳/展开：收纳 = 贴着屏幕边缘的一条小白条，点一下展开 */
+    /** 收纳/展开：仿 EasyFloat 的贴边半隐藏——整窗滑出屏幕，只留一条在边缘 */
     private static void setCollapsed(final boolean collapse, final Context ctx) {
         sCollapsed = collapse;
         post(new Runnable() {
             @Override
             public void run() {
-                if (sLp == null) return;
-                int screenW = ctx == null ? 1080 : ctx.getResources().getDisplayMetrics().widthPixels;
+                if (sLp == null || sRoot == null) return;
+                final int screenW = ctx == null ? 1080 : ctx.getResources().getDisplayMetrics().widthPixels;
+                final int viewW = sRoot.getWidth() > 0 ? sRoot.getWidth() : sLp.width;
+                final int peek = dp(null, 10);       // 边缘留出的可见宽度
+
                 if (collapse) {
-                    // 先记下展开后的尺寸和位置
-                    sSaveW = sLp.width;
-                    sSaveH = sLp.height;
                     sSaveX = sLp.x;
                     sSaveY = sLp.y;
+                    boolean left = (sLp.x + viewW / 2) < screenW / 2;
 
+                    // 只显示一根白条，位置贴到将露出的那一边
                     if (sPanelRoot != null) sPanelRoot.setVisibility(View.GONE);
                     if (sPill != null) sPill.setVisibility(View.GONE);
-                    if (sBar != null) sBar.setVisibility(View.VISIBLE);
                     if (sShell != null) {
                         sShell.setBackground(null);
                         sShell.setClickable(true);
@@ -527,36 +529,18 @@ public final class LogOverlay {
                                 setCollapsed(false, v.getContext());
                             }
                         });
-                        sShell.setOnTouchListener(new View.OnTouchListener() {
-                            private float downX, downY;
-
-                            @Override
-                            public boolean onTouch(View v, MotionEvent e) {
-                                if (sLp == null) return false;
-                                switch (e.getActionMasked()) {
-                                    case MotionEvent.ACTION_DOWN:
-                                        downX = e.getRawX();
-                                        downY = e.getRawY();
-                                        return false;
-                                    case MotionEvent.ACTION_UP:
-                                        if (Math.abs(e.getRawX() - downX) < dp(null, 6)
-                                                && Math.abs(e.getRawY() - downY) < dp(null, 6)) {
-                                            setCollapsed(false, v.getContext());
-                                        }
-                                        return false;
-                                }
-                                return false;
-                            }
-                        });
                     }
-
-                    sLp.width = Math.max(dp(null, 28), Math.min(dp(null, 32), (int) (screenW * 0.08f)));
-                    sLp.height = dp(null, 88);
-                    // 贴到最近的边
-                    boolean left = (sSaveX + dp(null, 40)) < screenW / 2;
-                    sLp.x = left ? 0 : screenW - sLp.width;
-                    sLp.y = Math.max(dp(null, 8), Math.min(sSaveY,
-                            screenH(ctx) - sLp.height - dp(null, 8)));
+                    if (sBar != null) {
+                        sBar.setVisibility(View.VISIBLE);
+                        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
+                                dp(null, 6), dp(null, 64), Gravity.CENTER_VERTICAL | (left ? Gravity.START : Gravity.END));
+                        if (left) blp.leftMargin = dp(null, 2);
+                        else blp.rightMargin = dp(null, 2);
+                        sBar.setLayoutParams(blp);
+                    }
+                    // 关键：不改宽高，只把 x 推到屏幕外，布局完全不动
+                    int target = left ? -(viewW - peek) : screenW - peek;
+                    slideTo(target);
                 } else {
                     if (sPanelRoot != null) sPanelRoot.setVisibility(View.VISIBLE);
                     if (sPill != null) sPill.setVisibility(View.VISIBLE);
@@ -564,18 +548,38 @@ public final class LogOverlay {
                     if (sShell != null) {
                         sShell.setClickable(false);
                         sShell.setOnClickListener(null);
-                        sShell.setOnTouchListener(null);
                         sShell.setBackground(round(0xF2141A21, dp(null, 14), 0xFF2C3644));
                     }
-
-                    sLp.width = sSaveW > 0 ? sSaveW : Math.min(dp(null, 300), (int) (screenW * 0.86f));
-                    sLp.height = sSaveH > 0 ? sSaveH : WindowManager.LayoutParams.WRAP_CONTENT;
-                    sLp.x = Math.max(0, Math.min(sSaveX, screenW - sLp.width));
-                    sLp.y = Math.max(0, sSaveY);
+                    int target = Math.max(0, Math.min(sSaveX, screenW - viewW));
+                    slideTo(target);
                 }
+            }
+        });
+    }
+
+    /** 只动 x，不重建窗口 */
+    private static void slideTo(int toX) {
+        if (sLp == null) return;
+        final int from = sLp.x;
+        if (from == toX) {
+            applyLayout();
+            return;
+        }
+        ValueAnimator a = ValueAnimator.ofInt(from, toX);
+        a.setDuration(200L);
+        a.setInterpolator(new DecelerateInterpolator());
+        a.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator anim) {
+                if (sLp == null) {
+                    anim.cancel();
+                    return;
+                }
+                sLp.x = (Integer) anim.getAnimatedValue();
                 applyLayout();
             }
         });
+        a.start();
     }
 
     private static int screenH(Context ctx) {
