@@ -913,7 +913,7 @@ public class ConfigActivity extends Activity {
         });
         card1.addView(clearLog);
 
-        Button gh = ghostButton("仓库：" + GITHUB.replace("https://github.com/", ""));
+        TextView gh = ghostButton("仓库：" + GITHUB.replace("https://github.com/", ""));
         gh.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
