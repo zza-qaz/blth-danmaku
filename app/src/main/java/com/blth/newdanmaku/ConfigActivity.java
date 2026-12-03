@@ -69,6 +69,7 @@ public class ConfigActivity extends Activity {
     private FrameLayout navbar;
     private LinearLayout navbarRow;
     private View tabPill;
+    private int navSlot;
     private final TextView[] tabs = new TextView[5];
     private int screenW = 1080;
     private int current = 0;
@@ -149,21 +150,33 @@ public class ConfigActivity extends Activity {
         bodyBox.addView(pager, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        // 悬浮胶囊导航：左右留白，圆角玻璃条，选中块弹性滑动
+        int navMargin = dp(16);
+        int navPad = dp(6);
+        int navH = dp(60);
+        navSlot = (screenW - navMargin * 2 - navPad * 2) / 5;
+
+        FrameLayout navWrap = new FrameLayout(this);
+        navWrap.setPadding(navMargin, 0, navMargin, dp(14));
+        bodyBox.addView(navWrap, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, navH + dp(14)));
+
         navbar = new FrameLayout(this);
-        navbar.setBackgroundColor(0xF2141A21);
-        navbar.setPadding(0, dp(6), 0, dp(6));
-        bodyBox.addView(navbar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
+        navbar.setBackground(navGlass());
+        navWrap.addView(navbar, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, navH));
 
         tabPill = new View(this);
-        tabPill.setBackground(round(0x33FFFFFF, dp(18)));
+        tabPill.setBackground(pillGlass(accent));
         FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
-                screenW / 5 - dp(26), dp(40), Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        plp.leftMargin = dp(13);
+                navSlot - navPad, navH - navPad * 2, Gravity.LEFT | Gravity.TOP);
+        plp.leftMargin = navPad;
+        plp.topMargin = navPad;
         navbar.addView(tabPill, plp);
 
         navbarRow = new LinearLayout(this);
         navbarRow.setOrientation(LinearLayout.HORIZONTAL);
+        navbarRow.setPadding(navPad, 0, navPad, 0);
         navbar.addView(navbarRow, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -240,15 +253,10 @@ public class ConfigActivity extends Activity {
                     .start();
         }
         if (tabPill != null) {
-            android.graphics.drawable.GradientDrawable g =
-                    new android.graphics.drawable.GradientDrawable();
-            int rgb = accent & 0x00FFFFFF;
-            g.setColor(rgb | 0x33000000);
-            g.setCornerRadius(dp(18));
-            tabPill.setBackground(g);
-            tabPill.animate().translationX(idx * (screenW / 5f))
-                    .setDuration(260)
-                    .setInterpolator(new DecelerateInterpolator(2f))
+            tabPill.setBackground(pillGlass(accent));
+            tabPill.animate().translationX(idx * navSlot)
+                    .setDuration(460)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator(0.9f))
                     .start();
         }
         animatePageIn(idx);
@@ -1488,6 +1496,27 @@ public class ConfigActivity extends Activity {
         lp.topMargin = dp(6);
         t.setLayoutParams(lp);
         return t;
+    }
+
+    /** 导航条玻璃底：上亮下暗的半透明渐变 + 1dp 白描边 */
+    private GradientDrawable navGlass() {
+        GradientDrawable d = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x40FFFFFF, 0x14FFFFFF});
+        d.setCornerRadius(dp(30));
+        d.setStroke(Math.max(1, dp(1)), 0x55FFFFFF);
+        return d;
+    }
+
+    /** 选中胶囊：强调色半透明 + 内高光 */
+    private GradientDrawable pillGlass(int color) {
+        int rgb = color & 0x00FFFFFF;
+        GradientDrawable d = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{rgb | 0x99000000, rgb | 0x44000000});
+        d.setCornerRadius(dp(26));
+        d.setStroke(Math.max(1, dp(1)), 0x66FFFFFF);
+        return d;
     }
 
     private GradientDrawable round(int color, int radius) {
