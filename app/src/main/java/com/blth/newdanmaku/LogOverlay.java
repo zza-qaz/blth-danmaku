@@ -511,12 +511,13 @@ public final class LogOverlay {
         }
     }
 
-    private static FrameLayout.LayoutParams barLp(Context ctx, boolean left) {
+    /** hideLeft=true 表示窗口滑到左侧，此时露在屏幕上的是卡片右缘，条要贴着 END */
+    private static FrameLayout.LayoutParams barLp(Context ctx, boolean hideLeft) {
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
-                dp(ctx, 6), dp(ctx, 56),
-                Gravity.CENTER_VERTICAL | (left ? Gravity.START : Gravity.END));
-        if (left) blp.leftMargin = dp(ctx, 2);
-        else blp.rightMargin = dp(ctx, 2);
+                dp(ctx, 10), dp(ctx, 60),
+                Gravity.CENTER_VERTICAL | (hideLeft ? Gravity.END : Gravity.START));
+        if (hideLeft) blp.rightMargin = dp(ctx, 1);
+        else blp.leftMargin = dp(ctx, 1);
         return blp;
     }
 
