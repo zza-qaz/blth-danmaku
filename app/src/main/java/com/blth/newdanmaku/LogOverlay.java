@@ -582,7 +582,7 @@ public final class LogOverlay {
     /** hideLeft=true 表示窗口滑到左侧，此时露在屏幕上的是卡片右缘，条要贴着 END */
     private static FrameLayout.LayoutParams barLp(Context ctx, boolean hideLeft) {
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
-                dp(ctx, 16), dp(ctx, 84),
+                dp(ctx, 18), dp(ctx, 92),
                 Gravity.CENTER_VERTICAL | (hideLeft ? Gravity.END : Gravity.START));
         if (hideLeft) blp.rightMargin = dp(ctx, 2);
         else blp.leftMargin = dp(ctx, 2);
@@ -870,10 +870,11 @@ public final class LogOverlay {
 
     /** 折起来后的小白条，也用同一套玻璃质感 */
     private static GradientDrawable tabBg(Context c) {
+        // 折起来后的小红条：高饱和红渐变 + 亮边，一眼能看见
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xE6FFFFFF, 0xB3FFFFFF});
-        d.setCornerRadius(dp(c, 10));
-        d.setStroke(dp(c, 1), 0x66FFFFFF);
+                new int[]{0xFFFF4D4D, 0xFFD01F1F});
+        d.setCornerRadius(dp(c, 11));
+        d.setStroke(dp(c, 2), 0xCCFFD5D5);
         return d;
     }
 
