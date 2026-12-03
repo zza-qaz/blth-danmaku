@@ -103,7 +103,8 @@ public class ConfigActivity extends Activity {
         getWindow().setStatusBarColor(bgColor);
 
         root = new FrameLayout(this);
-        root.setBackgroundColor(bgColor);
+        root.setBackground(Neon.bg(this));
+        root.addView(new Neon.Glow(this, accent), match());
         root.addView(new FloatingBg(this), match());
 
         column = new LinearLayout(this);
@@ -115,11 +116,10 @@ public class ConfigActivity extends Activity {
         xuBar.setGravity(Gravity.END);
         TextView xuEntry = text("✨ 徐静雨模式", 12, 0xFFFFFFFF, true);
         xuEntry.setPadding(dp(16), dp(9), dp(16), dp(9));
-        GradientDrawable xg = new GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xFF8B5CF6, 0xFF6D28D9});
-        xg.setCornerRadius(dp(22));
-        xuEntry.setBackground(xg);
+        xuEntry.setBackground(Neon.button(this, 0xFF8B5CF6));
+        xuEntry.setPadding(dp(18), dp(10), dp(18), dp(10));
+        xuEntry.setLetterSpacing(0.02f);
+        Neon.glow(xuEntry, 0xFF8B5CF6, 8);
         xuEntry.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -150,13 +150,13 @@ public class ConfigActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         navbar = new FrameLayout(this);
-        navbar.setBackgroundColor(0xF2141A21);
+        navbar.setBackground(Neon.navbar(this, accent));
         navbar.setPadding(0, dp(6), 0, dp(6));
         bodyBox.addView(navbar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
 
         tabPill = new View(this);
-        tabPill.setBackground(round(0x33FFFFFF, dp(18)));
+        tabPill.setBackground(Neon.pill(this, accent));
         FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
                 screenW / 5 - dp(26), dp(40), Gravity.LEFT | Gravity.CENTER_VERTICAL);
         plp.leftMargin = dp(13);
@@ -232,7 +232,7 @@ public class ConfigActivity extends Activity {
                 && tabs[idx].getCurrentTextColor() == accent) return;
         current = idx;
         for (int i = 0; i < tabs.length; i++) {
-            tabs[i].setTextColor(i == idx ? accent : 0xFF6B7684);
+            tabs[i].setTextColor(i == idx ? 0xFFFFFFFF : 0xFF7C7E99);
             tabs[i].setTypeface(i == idx ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             tabs[i].animate().scaleX(i == idx ? 1.09f : 1f)
                     .scaleY(i == idx ? 1.09f : 1f).setDuration(180)
@@ -240,12 +240,7 @@ public class ConfigActivity extends Activity {
                     .start();
         }
         if (tabPill != null) {
-            android.graphics.drawable.GradientDrawable g =
-                    new android.graphics.drawable.GradientDrawable();
-            int rgb = accent & 0x00FFFFFF;
-            g.setColor(rgb | 0x33000000);
-            g.setCornerRadius(dp(18));
-            tabPill.setBackground(g);
+            tabPill.setBackground(Neon.pill(ConfigActivity.this, accent));
             tabPill.animate().translationX(idx * (screenW / 5f))
                     .setDuration(260)
                     .setInterpolator(new DecelerateInterpolator(2f))
@@ -317,7 +312,8 @@ public class ConfigActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(dp(16), dp(10), dp(8), dp(10));
-        row.setBackground(round(0xFF151B22, dp(16)));
+        row.setBackground(Neon.panel(this, accent));
+        row.setPadding(dp(16), dp(14), dp(10), dp(14));
 
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
@@ -329,9 +325,9 @@ public class ConfigActivity extends Activity {
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         texts.setPadding(dp(10), 0, dp(6), 0);
-        TextView name = text("弹幕模块", 14, 0xFFE8ECF1, true);
+        TextView name = text("弹幕模块", 14, 0xFFF2EEFF, true);
         texts.addView(name);
-        tvModule = text("模块状态检测中…", 11, 0xFF8B96A5, false);
+        tvModule = text("模块状态检测中…", 11, 0xFF9AA0BF, false);
         texts.addView(tvModule);
         top.addView(texts, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -379,7 +375,7 @@ public class ConfigActivity extends Activity {
         ConfigStore.writeJson(this, cfg.toJson());
         if (tvModule != null) {
             tvModule.setText("已停止发送");
-            tvModule.setTextColor(0xFF8B96A5);
+            tvModule.setTextColor(0xFF9AA0BF);
         }
         collapseUi();
     }
@@ -546,7 +542,7 @@ public class ConfigActivity extends Activity {
 
         LinearLayout cardC = card();
         tvXuState = text(c.oneClick ? "状态：发送中" : "状态：未开启", 12,
-                c.oneClick ? 0xFF22C55E : 0xFF8B96A5, false);
+                c.oneClick ? 0xFF22C55E : 0xFF9AA0BF, false);
         cardC.addView(tvXuState);
         Button start = solidButton("开始 · 每秒一条");
         start.setOnClickListener(new View.OnClickListener() {
@@ -593,10 +589,10 @@ public class ConfigActivity extends Activity {
     }
 
     private TextView chip(String s) {
-        TextView t = text(s, 12, 0xFFE8ECF1, false);
+        TextView t = text(s, 12, 0xFFF2EEFF, false);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(8), dp(9), dp(8), dp(9));
-        t.setBackground(round(0xFF11161C, dp(10)));
+        t.setBackground(Neon.ghost(this, accent));
         return t;
     }
 
@@ -606,9 +602,9 @@ public class ConfigActivity extends Activity {
         for (int i = 0; i < all.length; i++) {
             if (all[i] == null) continue;
             boolean on = keys[i].equals(xuMode);
-            all[i].setTextColor(on ? 0xFFFFFFFF : 0xFF8B96A5);
-            all[i].setBackground(round(on ? (accent & 0x00FFFFFF) | 0xEE000000 : 0xFF11161C,
-                    dp(10)));
+            all[i].setTextColor(on ? 0xFFFFFFFF : 0xFF9AA0BF);
+            all[i].setBackground(on ? Neon.chipOn(ConfigActivity.this, accent)
+                    : Neon.ghost(ConfigActivity.this, accent));
         }
         if (etXuCustom != null) {
             etXuCustom.setVisibility("custom".equals(xuMode) ? View.VISIBLE : View.GONE);
@@ -651,7 +647,7 @@ public class ConfigActivity extends Activity {
         ConfigStore.writeJson(this, cfg.toJson());
         if (tvXuState != null) {
             tvXuState.setText("状态：未开启");
-            tvXuState.setTextColor(0xFF8B96A5);
+            tvXuState.setTextColor(0xFF9AA0BF);
         }
         syncingSwitch = true;
         if (swPower != null) swPower.setChecked(false);
@@ -663,7 +659,7 @@ public class ConfigActivity extends Activity {
         ConfigStore.Config c = ConfigStore.load(this);
         LinearLayout page = scrollPage();
 
-        page.addView(text("弹幕群发", 18, 0xFFE8ECF1, true));
+        page.addView(text("弹幕群发", 18, 0xFFF2EEFF, true));
         page.addView(hint("打开 B站 后按顺序遍历房间发送；参数改完点最下方保存"));
 
         LinearLayout card1 = card();
@@ -746,12 +742,12 @@ public class ConfigActivity extends Activity {
     private View pageRooms() {
         ConfigStore.Config c = ConfigStore.load(this);
         LinearLayout page = scrollPage();
-        page.addView(text("粉丝团房间", 18, 0xFFE8ECF1, true));
+        page.addView(text("粉丝团房间", 18, 0xFFF2EEFF, true));
 
         LinearLayout card1 = card();
         card1.addView(text("当前房间数：" + c.rooms.size()
                 + (c.fanRooms.isEmpty() ? "" : "（粉丝团 " + c.fanRooms.size() + " 个）"),
-                12, 0xFF8B96A5, false));
+                12, 0xFF9AA0BF, false));
         Button grab = solidButton("浏览器登录抓粉丝团房间");
         grab.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -809,7 +805,7 @@ public class ConfigActivity extends Activity {
     private View pageOverlay() {
         ConfigStore.Config c = ConfigStore.load(this);
         LinearLayout page = scrollPage();
-        page.addView(text("悬浮窗", 18, 0xFFE8ECF1, true));
+        page.addView(text("悬浮窗", 18, 0xFFF2EEFF, true));
 
         LinearLayout card = card();
         swOverlay = addSwitch(card, "显示运行面板", c.overlayOn);
@@ -825,7 +821,7 @@ public class ConfigActivity extends Activity {
     /** ===== 页 4：更多 ===== */
     private View pageMore() {
         LinearLayout page = scrollPage();
-        page.addView(text("更多", 18, 0xFFE8ECF1, true));
+        page.addView(text("更多", 18, 0xFFF2EEFF, true));
 
         LinearLayout card1 = card();
         card1.addView(label("凭证"));
@@ -863,7 +859,7 @@ public class ConfigActivity extends Activity {
     /** ===== 页 5：我的 ===== */
     private View pageMine() {
         LinearLayout page = scrollPage();
-        page.addView(text("我的", 18, 0xFFE8ECF1, true));
+        page.addView(text("我的", 18, 0xFFF2EEFF, true));
 
         LinearLayout card1 = card();
         LinearLayout authorRow = new LinearLayout(this);
@@ -876,12 +872,12 @@ public class ConfigActivity extends Activity {
         LinearLayout info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
         info.setPadding(dp(12), 0, 0, 0);
-        info.addView(text("豆包", 15, 0xFFE8ECF1, true));
-        info.addView(text("作者 · 点这里打开豆包官网", 11, 0xFF8B96A5, false));
+        info.addView(text("豆包", 15, 0xFFF2EEFF, true));
+        info.addView(text("作者 · 点这里打开豆包官网", 11, 0xFF9AA0BF, false));
         authorRow.addView(info, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView arrow = text("↗", 15, 0xFF8B96A5, false);
+        TextView arrow = text("↗", 15, 0xFF9AA0BF, false);
         authorRow.addView(arrow);
         authorRow.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -987,7 +983,7 @@ public class ConfigActivity extends Activity {
 
         // 作者平台主页
         LinearLayout card3 = card();
-        card3.addView(text("雨说体育徐静雨 · 平台主页", 13, 0xFFE8ECF1, true));
+        card3.addView(text("雨说体育徐静雨 · 平台主页", 13, 0xFFF2EEFF, true));
         card3.addView(hint("点任意一行跳转对应平台"));
         addPlatform(card3, "B站", "雨说体育徐静雨",
                 "https://space.bilibili.com/306936843");
@@ -1007,7 +1003,7 @@ public class ConfigActivity extends Activity {
         animIn(card3, 2);
 
         LinearLayout card4 = card();
-        card4.addView(text("版本 " + versionName(), 13, 0xFFE8ECF1, false));
+        card4.addView(text("版本 " + versionName(), 13, 0xFFF2EEFF, false));
         card4.addView(hint("每次更新 versionName +0.1，versionCode +1"));
         page.addView(card4);
 
@@ -1029,12 +1025,12 @@ public class ConfigActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(10), 0, 0, 0);
-        col.addView(text(platform, 12, 0xFFE8ECF1, true));
-        col.addView(text(handle, 11, 0xFF8B96A5, false));
+        col.addView(text(platform, 12, 0xFFF2EEFF, true));
+        col.addView(text(handle, 11, 0xFF9AA0BF, false));
         row.addView(col, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        row.addView(text("›", 14, 0xFF6B7684, false));
+        row.addView(text("›", 14, 0xFF6E7090, false));
 
         final String link = url;
         row.setOnClickListener(new View.OnClickListener() {
@@ -1127,7 +1123,7 @@ public class ConfigActivity extends Activity {
         int color;
         String txt;
         if (!on) {
-            color = 0xFF6B7684;
+            color = 0xFF6E7090;
             txt = "已停止发送";
         } else if (alive) {
             color = 0xFF22C55E;
@@ -1286,7 +1282,7 @@ public class ConfigActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(4), 0, dp(4));
 
-        final TextView idx = text(String.valueOf(textEdits.size() + 1), 11, 0xFF6B7684, false);
+        final TextView idx = text(String.valueOf(textEdits.size() + 1), 11, 0xFF6E7090, false);
         idx.setWidth(dp(22));
         row.addView(idx);
 
@@ -1294,9 +1290,9 @@ public class ConfigActivity extends Activity {
         et.setText(value);
         et.setHint("输入这条弹幕");
         et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        et.setTextColor(0xFFE8ECF1);
-        et.setHintTextColor(0xFF6B7684);
-        et.setBackground(round(0xFF11161C, dp(8)));
+        et.setTextColor(0xFFF2EEFF);
+        et.setHintTextColor(0xFF6E7090);
+        et.setBackground(round(0xFF0C0A16, dp(8)));
         et.setPadding(dp(10), dp(6), dp(10), dp(6));
         row.addView(et, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1345,13 +1341,8 @@ public class ConfigActivity extends Activity {
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable gd = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{glassOn ? 0xCC20262F : 0xE61A1F27, glassOn ? 0xB31A1F27 : 0xE61A1F27});
-        gd.setCornerRadius(dp(18));
-        gd.setStroke(dp(1), glassOn ? 0x33FFFFFF : 0x00000000);
-        c.setBackground(gd);
-        c.setPadding(dp(14), dp(14), dp(14), dp(14));
+        c.setBackground(Neon.card(this, accent, glassOn));
+        c.setPadding(dp(16), dp(16), dp(16), dp(16));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(12);
@@ -1364,18 +1355,26 @@ public class ConfigActivity extends Activity {
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        if (bold) {
+            t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setLetterSpacing(0.02f);
+        }
+        if (sp >= 18) {
+            t.setLetterSpacing(0.06f);
+            t.setShadowLayer(dp(10), 0, 0, Neon.alpha(accent, 0x55));
+        }
         return t;
     }
 
     private TextView label(String s) {
-        TextView t = text(s, 12, 0xFFE8ECF1, true);
-        t.setPadding(0, dp(10), 0, dp(4));
+        TextView t = text(s, 12, 0xFFF3EEFF, true);
+        t.setLetterSpacing(0.05f);
+        t.setPadding(0, dp(12), 0, dp(5));
         return t;
     }
 
     private TextView hint(String s) {
-        TextView t = text(s, 11, 0xFF8B96A5, false);
+        TextView t = text(s, 11, 0xFF9AA0BF, false);
         t.setPadding(0, dp(2), 0, dp(6));
         return t;
     }
@@ -1386,7 +1385,7 @@ public class ConfigActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
         lp.topMargin = dp(8);
         lp.bottomMargin = dp(4);
-        v.setBackgroundColor(0xFF262E38);
+        v.setBackground(Neon.line(this, accent));
         v.setLayoutParams(lp);
         return v;
     }
@@ -1395,10 +1394,10 @@ public class ConfigActivity extends Activity {
         EditText e = new EditText(this);
         e.setHint(hint);
         e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        e.setTextColor(0xFFE8ECF1);
-        e.setHintTextColor(0xFF6B7684);
-        e.setBackground(round(0xFF11161C, dp(8)));
-        e.setPadding(dp(10), dp(8), dp(10), dp(8));
+        e.setTextColor(0xFFF2EEFF);
+        e.setHintTextColor(0xFF6E7090);
+        e.setBackground(Neon.input(this, accent));
+        e.setPadding(dp(12), dp(10), dp(12), dp(10));
         if (number) e.setInputType(InputType.TYPE_CLASS_NUMBER);
         parent.addView(e, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -1412,17 +1411,17 @@ public class ConfigActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(6), 0, dp(6));
 
-        TextView n = text(name, 12, 0xFFC9D3DF, false);
+        TextView n = text(name, 12, 0xFFC9C4E4, false);
         row.addView(n, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         EditText e = new EditText(this);
         e.setText(value);
         e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        e.setTextColor(0xFFE8ECF1);
+        e.setTextColor(0xFFF2EEFF);
         e.setGravity(Gravity.END);
-        e.setBackground(round(0xFF11161C, dp(8)));
-        e.setPadding(dp(8), dp(4), dp(8), dp(4));
+        e.setBackground(Neon.input(this, accent));
+        e.setPadding(dp(10), dp(6), dp(10), dp(6));
         if (integer) {
             e.setInputType(InputType.TYPE_CLASS_NUMBER);
         } else {
@@ -1431,7 +1430,7 @@ public class ConfigActivity extends Activity {
         row.addView(e, new LinearLayout.LayoutParams(dp(90),
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView u = text(unit, 11, 0xFF6B7684, false);
+        TextView u = text(unit, 11, 0xFF6E7090, false);
         u.setPadding(dp(8), 0, 0, 0);
         row.addView(u);
         parent.addView(row);
@@ -1442,9 +1441,10 @@ public class ConfigActivity extends Activity {
         Switch sw = new Switch(this);
         sw.setText(s);
         sw.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        sw.setTextColor(0xFFE8ECF1);
+        sw.setTextColor(0xFFF2EEFF);
         sw.setChecked(checked);
         sw.setPadding(0, dp(6), 0, dp(6));
+        tintSwitch(sw, accent);
         parent.addView(sw);
         return sw;
     }
@@ -1454,7 +1454,11 @@ public class ConfigActivity extends Activity {
         b.setText(s);
         b.setAllCaps(false);
         b.setTextColor(Color.WHITE);
-        b.setBackground(round(accent, dp(10)));
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setLetterSpacing(0.02f);
+        b.setBackground(Neon.button(this, accent));
+        Neon.glow(b, accent, 10);
         b.setOnTouchListener(new View.OnTouchListener() {
             @Override
             public boolean onTouch(View v, android.view.MotionEvent e) {
@@ -1469,8 +1473,8 @@ public class ConfigActivity extends Activity {
             }
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
-        lp.topMargin = dp(8);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        lp.topMargin = dp(10);
         b.setLayoutParams(lp);
         return b;
     }
@@ -1479,15 +1483,31 @@ public class ConfigActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        t.setTextColor(accent);
+        t.setTextColor(Neon.lighten(accent, 0.3f));
         t.setGravity(Gravity.CENTER);
-        t.setBackground(round(0xFF22303F, dp(8)));
-        t.setPadding(0, dp(10), 0, dp(10));
+        t.setLetterSpacing(0.02f);
+        t.setBackground(Neon.ghost(this, accent));
+        t.setPadding(0, dp(12), 0, dp(12));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(6);
         t.setLayoutParams(lp);
         return t;
+    }
+
+    /** 开关染色：滑块=强调色，轨道=选中时半透明强调色 */
+    private void tintSwitch(Switch sw, int accent) {
+        try {
+            android.content.res.ColorStateList thumb = android.content.res.ColorStateList.valueOf(accent);
+            sw.setThumbTintList(thumb);
+            int[][] states = new int[][]{
+                    new int[]{android.R.attr.state_checked},
+                    new int[]{-android.R.attr.state_checked}};
+            sw.setTrackTintList(new android.content.res.ColorStateList(states,
+                    new int[]{Neon.alpha(accent, 0x70), 0xFF2A2440}));
+            sw.setButtonTintList(thumb);
+        } catch (Throwable ignored) {
+        }
     }
 
     private GradientDrawable round(int color, int radius) {
@@ -1604,8 +1624,7 @@ public class ConfigActivity extends Activity {
             } catch (Throwable ignore) {
             }
         }
-        root.setBackgroundColor(glassOn
-                ? ((bgColor & 0x00FFFFFF) | 0xD9000000) : bgColor);
+        root.setBackground(Neon.bg(this));
     }
 
     private String fmtSec(long ms) {
