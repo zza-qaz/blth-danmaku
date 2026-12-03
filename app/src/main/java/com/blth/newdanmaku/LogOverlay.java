@@ -430,7 +430,7 @@ public final class LogOverlay {
         bg.setCornerRadius(dp(ctx, 3));
         bar.setBackground(bg);
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
-                dp(ctx, 6), dp(ctx, 64), Gravity.CENTER);
+                dp(ctx, 7), dp(ctx, 68), Gravity.CENTER);
         sBar = bar;
         bar.setVisibility(sCollapsed ? View.VISIBLE : View.GONE);
         bar.setOnTouchListener(new View.OnTouchListener() {
@@ -518,10 +518,40 @@ public final class LogOverlay {
                     if (sPanelRoot != null) sPanelRoot.setVisibility(View.GONE);
                     if (sPill != null) sPill.setVisibility(View.GONE);
                     if (sBar != null) sBar.setVisibility(View.VISIBLE);
-                    if (sShell != null) sShell.setBackground(null);
+                    if (sShell != null) {
+                        sShell.setBackground(null);
+                        sShell.setClickable(true);
+                        sShell.setOnClickListener(new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                setCollapsed(false, v.getContext());
+                            }
+                        });
+                        sShell.setOnTouchListener(new View.OnTouchListener() {
+                            private float downX, downY;
 
-                    sLp.width = Math.max(dp(null, 20), Math.min(dp(null, 26), (int) (screenW * 0.07f)));
-                    sLp.height = dp(null, 80);
+                            @Override
+                            public boolean onTouch(View v, MotionEvent e) {
+                                if (sLp == null) return false;
+                                switch (e.getActionMasked()) {
+                                    case MotionEvent.ACTION_DOWN:
+                                        downX = e.getRawX();
+                                        downY = e.getRawY();
+                                        return false;
+                                    case MotionEvent.ACTION_UP:
+                                        if (Math.abs(e.getRawX() - downX) < dp(null, 6)
+                                                && Math.abs(e.getRawY() - downY) < dp(null, 6)) {
+                                            setCollapsed(false, v.getContext());
+                                        }
+                                        return false;
+                                }
+                                return false;
+                            }
+                        });
+                    }
+
+                    sLp.width = Math.max(dp(null, 28), Math.min(dp(null, 32), (int) (screenW * 0.08f)));
+                    sLp.height = dp(null, 88);
                     // 贴到最近的边
                     boolean left = (sSaveX + dp(null, 40)) < screenW / 2;
                     sLp.x = left ? 0 : screenW - sLp.width;
@@ -531,7 +561,12 @@ public final class LogOverlay {
                     if (sPanelRoot != null) sPanelRoot.setVisibility(View.VISIBLE);
                     if (sPill != null) sPill.setVisibility(View.VISIBLE);
                     if (sBar != null) sBar.setVisibility(View.GONE);
-                    if (sShell != null) sShell.setBackground(round(0xF2141A21, dp(null, 14), 0xFF2C3644));
+                    if (sShell != null) {
+                        sShell.setClickable(false);
+                        sShell.setOnClickListener(null);
+                        sShell.setOnTouchListener(null);
+                        sShell.setBackground(round(0xF2141A21, dp(null, 14), 0xFF2C3644));
+                    }
 
                     sLp.width = sSaveW > 0 ? sSaveW : Math.min(dp(null, 300), (int) (screenW * 0.86f));
                     sLp.height = sSaveH > 0 ? sSaveH : WindowManager.LayoutParams.WRAP_CONTENT;
@@ -624,7 +659,12 @@ public final class LogOverlay {
     }
 
     public static void setRoom(final long room, final String label, final int total) {
-        final String s = "房间：" + room + (label == null ? "" : " · " + label)
+        String extra = "";
+        if (label != null && label.trim().length() > 0) {
+            extra = label.replace("(", "").replace(")", "")
+                    .replace("房间" + room, "").replace("房间", "").trim();
+        }
+        final String s = "房间 " + room + (extra.length() > 0 ? " · " + extra : "")
                 + (total > 0 ? ("（每房 " + total + " 条）") : "（连续发送）");
         post(new Runnable() {
             @Override
