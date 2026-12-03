@@ -18,7 +18,14 @@ jobs:
         with:
           gradle-version: 8.7
       - name: Build debug apk
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          if [ "${{ github.ref_name }}" = "main" ]; then
+            gradle assembleDebug --no-daemon --stacktrace
+          else
+            gradle assembleDebug --no-daemon --stacktrace \
+              -PappIdSuffix=.${GITHUB_REF_NAME} \
+              -PverSuffix=-${GITHUB_REF_NAME}
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: BLTH-Danmaku-${{ github.ref_name }}

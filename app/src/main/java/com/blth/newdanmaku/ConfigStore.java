@@ -20,7 +20,8 @@ import java.util.List;
  */
 public final class ConfigStore {
 
-    public static final String AUTHORITY = "com.blth.newdanmaku.config";
+    /** 由 gradle 按变体注入：正式版 com.blth.newdanmaku.config，分支版多一段后缀 */
+    public static final String AUTHORITY = BuildConfig.PROVIDER_AUTHORITY;
     public static final Uri URI = Uri.parse("content://" + AUTHORITY + "/config");
     public static final String SP = "blth_config";
     public static final String KEY = "json";

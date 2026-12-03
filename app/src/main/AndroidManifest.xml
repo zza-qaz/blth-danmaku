@@ -5,14 +5,14 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
-        android:label="BLTH 弹幕模块"
+        android:label="@string/app_name"
         android:hasCode="true"
         android:allowBackup="false">
 
         <!-- 配置界面（桌面图标） -->
         <activity
             android:name=".ConfigActivity"
-            android:label="BLTH 弹幕模块"
+            android:label="@string/app_name"
             android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar">
             <intent-filter>
@@ -24,14 +24,14 @@
         <!-- 徐静雨模式专属页 -->
         <activity
             android:name=".XuActivity"
-            android:label="徐静雨模式"
+            android:label="@string/app_name"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
 
         <!-- 配置通道：B站进程 query 这里读配置 -->
         <provider
             android:name=".ConfigProvider"
-            android:authorities="com.blth.newdanmaku.config"
+            android:authorities="${applicationId}.config"
             android:exported="true" />
 
         <meta-data
