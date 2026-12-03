@@ -2,7 +2,7 @@ name: Build Module
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, dev, kotlin-try ]
   workflow_dispatch:
 
 jobs:
@@ -21,5 +21,5 @@ jobs:
         run: gradle assembleDebug --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: BLTH-Danmaku-debug-apk
+          name: BLTH-Danmaku-${{ github.ref_name }}
           path: app/build/outputs/apk/debug/*.apk
