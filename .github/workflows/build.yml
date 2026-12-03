@@ -23,7 +23,7 @@ jobs:
             gradle assembleDebug --no-daemon --stacktrace
           else
             gradle assembleDebug --no-daemon --stacktrace \
-              -PappIdSuffix=.${GITHUB_REF_NAME} \
+              -PappIdSuffix=.$(echo ${GITHUB_REF_NAME} | tr '-' '_') \
               -PverSuffix=-${GITHUB_REF_NAME}
           fi
       - uses: actions/upload-artifact@v4
