@@ -6,7 +6,10 @@ import android.webkit.CookieManager;
 import java.io.File;
 import java.io.FileInputStream;
 import java.util.regex.Matcher;
+import java.util.List;
 import java.util.regex.Pattern;
+
+import de.robv.android.xposed.XposedHelpers;
 
 /**
  * 发送凭证：只用「当前手机 B站 已登录账号」自己的 Cookie。
@@ -21,6 +24,36 @@ public final class SendAuth {
     private static long sStamp = 0L;
 
     private SendAuth() {
+    }
+
+    /**
+     * 直接从 B站 App 自己的 OkHttp CookieJar 里读登录态——用的是 App 里当前登录的账号，
+     * 和本模块的网页版无关。
+     */
+    public static String fromClient(Object client, ClassLoader cl) {
+        try {
+            Object jar = XposedHelpers.getObjectField(client, "cookieJar");
+            if (jar == null) return "";
+            Class<?> hu = XposedHelpers.findClass("okhttp3.HttpUrl", cl);
+            String[] urls = new String[]{"https://api.bilibili.com/", "https://www.bilibili.com/"};
+            for (String u : urls) {
+                Object url = XposedHelpers.callStaticMethod(hu, "parse", u);
+                Object r = XposedHelpers.callMethod(jar, "loadForRequest", url);
+                if (!(r instanceof List)) continue;
+                StringBuilder sb = new StringBuilder();
+                for (Object ck : (List<?>) r) {
+                    if (ck == null) continue;
+                    String name = String.valueOf(XposedHelpers.callMethod(ck, "name"));
+                    String val = String.valueOf(XposedHelpers.callMethod(ck, "value"));
+                    if (sb.length() > 0) sb.append("; ");
+                    sb.append(name).append('=').append(val);
+                }
+                if (hasSession(sb.toString())) return sb.toString();
+            }
+        } catch (Throwable t) {
+            // 反射失败就走别的兜底
+        }
+        return "";
     }
 
     public static synchronized String cookie(Context c) {

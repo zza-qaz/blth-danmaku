@@ -862,14 +862,17 @@ public final class DanmakuTask {
 
     private static String sendOnce(Object client, Method newCall, long room, String text) {
         try {
-            Context app = app();
-            String ck = SendAuth.cookie(app);
+            String ck = SendAuth.fromClient(client, sCl);
+            if (ck.isEmpty()) {
+                Context app = app();
+                ck = SendAuth.cookie(app);
+            }
             if (ck == null || ck.isEmpty()) {
-                return "失败 当前 B站 没有检测到登录凭证（请先在 B站 里登录你自己的账号）";
+                return "失败 读不到 B站 自己的登录态（请确认已在 B站 App 里登录你的账号；本模块的网页登录与本功能无关）";
             }
             String jct = SendAuth.jct(ck);
             if (jct.isEmpty()) {
-                return "失败 登录凭证缺少 bili_jct，请在 B站 退出重新登录";
+                return "失败 登录态里没有 bili_jct，请在 B站 退出重新登录一次";
             }
             Class<?> builderCls = XposedHelpers.findClass("okhttp3.Request$Builder", sCl);
             Object b = XposedHelpers.newInstance(builderCls, new Object[0]);
