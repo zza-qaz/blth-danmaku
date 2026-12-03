@@ -120,7 +120,6 @@ public class XuActivity extends Activity {
             }
         });
         cardA.addView(open);
-        page.addView(cardA);
 
         LinearLayout cardB = card();
         cardB.addView(label("发送内容"));
@@ -163,6 +162,7 @@ public class XuActivity extends Activity {
         gaps.addView(tvGap3, weight());
         cardC.addView(gaps);
         page.addView(cardC);
+        page.addView(cardA);
 
         LinearLayout cardD = card();
         cardD.addView(label("发送情况"));
