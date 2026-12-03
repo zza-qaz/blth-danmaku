@@ -244,25 +244,45 @@ public class FanClubActivity extends Activity {
                     ui("接口说未登录（SESSDATA 可能是游客或已失效），重新登录一次再抓");
                     return;
                 }
-                ui("已登录，正在拉勋章列表…");
-                String[] eps = new String[]{
-                        "https://api.live.bilibili.com/xlive/app-ucenter/v1/fansMedal/fans_medal_list?page=1&page_size=50&status=0&web_location=444.8",
-                        "https://api.live.bilibili.com/xlive/app-ucenter/v1/fansMedal/medal_list?page=1&page_size=50",
-                        "https://api.live.bilibili.com/xlive/web-ucenter/v1/fansMedal/get_medal_list?page=1&page_size=50",
-                        "https://api.live.bilibili.com/xlive/app-ucenter/v1/fansMedal/get_fans_medal_list?page=1&page_size=50"
-                };
-                String last = null;
-                for (String u : eps) {
-                    String body = httpGet(u, ck);
-                    if (body == null) continue;
-                    last = body;
-                    JSONArray arr = pickList(body);
-                    if (arr != null && arr.length() > 0) {
-                        handleItems(arr, u);
+                ui("已登录，正在拉粉丝勋章列表…");
+                JSONArray all = new JSONArray();
+                int totalPage = 1;
+                for (int page = 1; page <= totalPage && page <= 40; page++) {
+                    String body = httpGet("https://api.live.bilibili.com/xlive/app-ucenter/v1/fansMedal/panel?page="
+                            + page + "&page_size=10", ck);
+                    if (body == null) {
+                        ui("第 " + page + " 页请求失败（网络/风控）");
                         return;
                     }
+                    try {
+                        JSONObject o = new JSONObject(body);
+                        if (o.optInt("code", -1) != 0) {
+                            ui("第 " + page + " 页返回 code=" + o.optInt("code", -1)
+                                    + " " + o.optString("message") + "：" + cut(body, 160));
+                            return;
+                        }
+                        JSONObject d = o.optJSONObject("data");
+                        if (d == null) {
+                            ui("返回没有 data：" + cut(body, 160));
+                            return;
+                        }
+                        JSONObject pi = d.optJSONObject("page_info");
+                        if (pi != null) totalPage = pi.optInt("total_page", 1);
+                        JSONArray sp = d.optJSONArray("special_list");
+                        JSONArray ls = d.optJSONArray("list");
+                        if (sp != null) for (int i = 0; i < sp.length(); i++) all.put(sp.opt(i));
+                        if (ls != null) for (int i = 0; i < ls.length(); i++) all.put(ls.opt(i));
+                    } catch (Throwable t) {
+                        ui("第 " + page + " 页解析失败：" + t);
+                        return;
+                    }
+                    try {
+                        Thread.sleep(350);
+                    } catch (InterruptedException ie) {
+                        // ignore
+                    }
                 }
-                ui("接口都通了但没解析到列表" + (last == null ? "" : "：" + cut(last, 200)));
+                handleItems(all, "fansMedal/panel · " + totalPage + "页");
             }
         }).start();
     }
@@ -366,19 +386,44 @@ public class FanClubActivity extends Activity {
             for (int i = 0; i < n; i++) {
                 JSONObject it = items.optJSONObject(i);
                 if (it == null) continue;
-                long room = it.optLong("roomid", it.optLong("room_id", it.optLong("roomId", 0L)));
+                JSONObject medal = it.optJSONObject("medal");
+                JSONObject ri = it.optJSONObject("room_info");
+                JSONObject ai = it.optJSONObject("anchor_info");
+
+                long room = 0L;
+                if (ri != null) room = ri.optLong("room_id", 0L);
+                if (room <= 0) room = it.optLong("roomid", it.optLong("room_id", it.optLong("roomId", 0L)));
                 if (room <= 0) continue;
+
+                String name = "";
+                int level = 0;
+                int light = 0;
+                long mid = 0L;
+                String up = "";
+                if (medal != null) {
+                    name = medal.optString("medal_name", "");
+                    level = medal.optInt("level", 0);
+                    light = medal.optInt("is_lighted", 0);
+                    mid = medal.optLong("target_id", 0L);
+                } else {
+                    name = it.optString("medal_name", it.optString("name", ""));
+                    level = it.optInt("level", it.optInt("medal_level", 0));
+                }
+                if (ai != null) up = ai.optString("nick_name", "");
+                if (up.isEmpty()) up = it.optString("target_name", it.optString("anchor_name", ""));
+
                 JSONObject rec = new JSONObject();
                 rec.put("room", room);
-                rec.put("name", it.optString("medal_name", it.optString("medalName",
-                        it.optString("name", ""))));
-                rec.put("level", it.optInt("level", it.optInt("medal_level", 0)));
-                rec.put("up", it.optString("target_name", it.optString("anchor_name", "")));
+                rec.put("name", name);
+                rec.put("level", level);
+                rec.put("light", light);
+                rec.put("mid", mid);
+                rec.put("up", up);
                 saved.put(rec);
                 if (!rooms.contains(room)) rooms.add(room);
             }
             if (rooms.isEmpty()) {
-                status.setText("列表有 " + n + " 条但没房间号字段，原始：" + cut(items.toString(), 260));
+                status.setText("抓到 " + n + " 条勋章但没 room_info.room_id，原始：" + cut(items.toString(), 260));
                 toast("解析为空");
                 return;
             }
