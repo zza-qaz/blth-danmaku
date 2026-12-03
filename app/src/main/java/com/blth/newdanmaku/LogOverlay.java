@@ -165,7 +165,7 @@ public final class LogOverlay {
             if (sWm != null) {
                 sWm.removeViewImmediate(v);
             } else if (v.getParent() instanceof ViewGroup) {
-                ((ViewGroup) v.getParent()).removeViewImmediate(v);
+                ((ViewGroup) v.getParent()).removeView(v);
             }
         } catch (Throwable t) {
             XposedBridge.log(MainHook.TAG + " removeView 异常: " + t);
