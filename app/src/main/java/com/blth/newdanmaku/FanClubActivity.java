@@ -12,7 +12,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
-import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -191,7 +190,6 @@ public class FanClubActivity extends Activity {
                 }
             }
         });
-        web.addJavascriptInterface(new Bridge(), "BLTH");
         web.loadUrl(HOME);
         root.addView(web, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -230,73 +228,138 @@ public class FanClubActivity extends Activity {
     }
 
     private void startGrab() {
-        if (web == null) return;
+        CookieManager.getInstance().flush();
         status.setText("正在检查登录状态…");
-        web.evaluateJavascript("(function(){return fetch('https://api.bilibili.com/x/web-interface/nav',{credentials:'include'}).then(r=>r.json()).then(j=>JSON.stringify({login:j&&j.data&&j.data.isLogin,uname:j&&j.data&&j.data.uname}))})()", new ValueCallback<String>() {
+        new Thread(new Runnable() {
             @Override
-            public void onReceiveValue(String v) {
-                boolean login = v != null && v.contains("\"login\":true");
-                if (!login) {
-                    status.setText("还没登录，先在页面里登录 B站 再抓");
-                    toast("未登录");
+            public void run() {
+                String ck = cookies();
+                if (ck == null || !ck.contains("SESSDATA")) {
+                    ui("Cookie 里没有 SESSDATA，登录没落到 WebView；先在页面里完成登录再抓");
                     return;
                 }
-                status.setText("已登录，正在拉勋章列表…");
-                web.evaluateJavascript(JS_FETCH, null);
+                String nav = httpGet("https://api.bilibili.com/x/web-interface/nav", ck);
+                boolean login = nav != null && nav.contains("\"isLogin\":true");
+                if (!login) {
+                    ui("接口说未登录（SESSDATA 可能是游客或已失效），重新登录一次再抓");
+                    return;
+                }
+                ui("已登录，正在拉勋章列表…");
+                String[] eps = new String[]{
+                        "https://api.live.bilibili.com/xlive/app-ucenter/v1/fansMedal/fans_medal_list?page=1&page_size=50&status=0&web_location=444.8",
+                        "https://api.live.bilibili.com/xlive/app-ucenter/v1/fansMedal/medal_list?page=1&page_size=50",
+                        "https://api.live.bilibili.com/xlive/web-ucenter/v1/fansMedal/get_medal_list?page=1&page_size=50",
+                        "https://api.live.bilibili.com/xlive/app-ucenter/v1/fansMedal/get_fans_medal_list?page=1&page_size=50"
+                };
+                String last = null;
+                for (String u : eps) {
+                    String body = httpGet(u, ck);
+                    if (body == null) continue;
+                    last = body;
+                    JSONArray arr = pickList(body);
+                    if (arr != null && arr.length() > 0) {
+                        handleItems(arr, u);
+                        return;
+                    }
+                }
+                ui("接口都通了但没解析到列表" + (last == null ? "" : "：" + cut(last, 200)));
+            }
+        }).start();
+    }
+
+    private void ui(final String msg) {
+        new Handler(Looper.getMainLooper()).post(new Runnable() {
+            @Override
+            public void run() {
+                status.setText(msg);
             }
         });
     }
 
-    /** 依次尝试几个已知的勋章接口，任一返回带数组就交给 Java 解析 */
-    private static final String JS_FETCH =
-            "(function(){"
-                    + "var urls=["
-                    + "'https://api.live.bilibili.com/xlive/app-ucenter/v1/fansMedal/fans_medal_list?page=1&page_size=50&status=0&web_location=444.8',"
-                    + "'https://api.live.bilibili.com/xlive/app-ucenter/v1/fansMedal/medal_list?page=1&page_size=50',"
-                    + "'https://api.live.bilibili.com/xlive/web-ucenter/v1/fansMedal/get_medal_list?page=1&page_size=50'"
-                    + "];"
-                    + "function pick(d){"
-                    + " if(!d) return null;"
-                    + " var keys=['list','items','medal_list','medals','data'];"
-                    + " for(var i=0;i<keys.length;i++){var v=d[keys[i]]; if(Array.isArray(v)&&v.length) return v;}"
-                    + " if(Array.isArray(d)) return d;"
-                    + " return null;}"
-                    + "var i=0;"
-                    + "function next(){"
-                    + " if(i>=urls.length){BLTH.post(JSON.stringify({ok:false,msg:'no-endpoint'}));return;}"
-                    + " var u=urls[i++];"
-                    + " fetch(u,{credentials:'include'}).then(r=>r.json()).then(function(j){"
-                    + "   var arr=j&&j.data?pick(j.data):null;"
-                    + "   if(arr&&arr.length){BLTH.post(JSON.stringify({ok:true,items:arr,raw:u}));}"
-                    + "   else {next();}"
-                    + " }).catch(function(e){next();});"
-                    + "}"
-                    + "next();"
-                    + "})()";
+    private static String cut(String s, int n) {
+        return s.length() <= n ? s : s.substring(0, n);
+    }
 
-    /** JS 回调 */
-    public class Bridge {
-        @JavascriptInterface
-        public void post(final String json) {
-            new Handler(Looper.getMainLooper()).post(new Runnable() {
-                @Override
-                public void run() {
-                    handleResult(json);
-                }
-            });
+    /** 合并 WebView 在各 bilibili 域上的 Cookie */
+    private String cookies() {
+        CookieManager cm = CookieManager.getInstance();
+        StringBuilder sb = new StringBuilder();
+        String[] hosts = new String[]{
+                "https://api.bilibili.com", "https://www.bilibili.com",
+                "https://passport.bilibili.com", "https://live.bilibili.com"
+        };
+        for (String h : hosts) {
+            String c = cm.getCookie(h);
+            if (c == null || c.isEmpty()) continue;
+            if (sb.length() > 0) sb.append("; ");
+            sb.append(c);
+        }
+        return sb.length() == 0 ? null : sb.toString();
+    }
+
+    private String httpGet(String url, String cookie) {
+        java.net.HttpURLConnection c = null;
+        try {
+            c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setRequestMethod("GET");
+            c.setConnectTimeout(12000);
+            c.setReadTimeout(12000);
+            c.setInstanceFollowRedirects(true);
+            c.setRequestProperty("Cookie", cookie);
+            c.setRequestProperty("User-Agent", UA);
+            c.setRequestProperty("Referer", "https://www.bilibili.com/");
+            c.setRequestProperty("Accept", "application/json, text/plain, */*");
+            java.io.InputStream in = c.getInputStream();
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            in.close();
+            return new String(bo.toByteArray(), "UTF-8");
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (c != null) c.disconnect();
         }
     }
 
-    private void handleResult(String json) {
+    /** 从返回 JSON 里挖出勋章数组 */
+    private JSONArray pickList(String body) {
+        try {
+            JSONObject o = new JSONObject(body);
+            JSONObject d = o.optJSONObject("data");
+            if (d == null) return null;
+            String[] keys = new String[]{"list", "items", "medal_list", "medals", "data"};
+            for (String k : keys) {
+                JSONArray a = d.optJSONArray(k);
+                if (a != null && a.length() > 0) return a;
+            }
+            JSONObject dd = d.optJSONObject("data");
+            if (dd != null) {
+                for (String k : keys) {
+                    JSONArray a = dd.optJSONArray(k);
+                    if (a != null && a.length() > 0) return a;
+                }
+            }
+        } catch (Throwable t) {
+            // ignore
+        }
+        return null;
+    }
+
+    /** 在 UI 线程处理抓到的数组 */
+    private void handleItems(final JSONArray items, final String src) {
+        new Handler(Looper.getMainLooper()).post(new Runnable() {
+            @Override
+            public void run() {
+                handleResult(items, src);
+            }
+        });
+    }
+
+    private void handleResult(JSONArray items, String src) {
         if (grabbed) return;
         try {
-            JSONObject o = new JSONObject(json);
-            if (!o.optBoolean("ok", false)) {
-                status.setText("没拿到勋章列表（可能接口变了或未加入任何粉丝团）");
-                toast("抓取失败");
-                return;
-            }
-            JSONArray items = o.optJSONArray("items");
             List<Long> rooms = new ArrayList<Long>();
             JSONArray saved = new JSONArray();
             int n = items == null ? 0 : items.length();
@@ -315,7 +378,7 @@ public class FanClubActivity extends Activity {
                 if (!rooms.contains(room)) rooms.add(room);
             }
             if (rooms.isEmpty()) {
-                status.setText("接口通了，但没解析到房间号；把日志发我，我按真实字段改");
+                status.setText("列表有 " + n + " 条但没房间号字段，原始：" + cut(items.toString(), 260));
                 toast("解析为空");
                 return;
             }
@@ -325,7 +388,7 @@ public class FanClubActivity extends Activity {
             c.fanMedalsJson = saved.toString();
             c.rooms = new ArrayList<Long>(rooms);
             ConfigStore.writeJson(this, c.toJson());
-            status.setText("抓到 " + rooms.size() + " 个粉丝团房间，已写入房间列表并保存");
+            status.setText("抓到 " + rooms.size() + " 个粉丝团房间（源 " + src + "），已写入房间列表并保存");
             toast("抓到 " + rooms.size() + " 个房间");
             new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
                 @Override
