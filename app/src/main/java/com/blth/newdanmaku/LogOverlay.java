@@ -2,7 +2,6 @@ package com.blth.newdanmaku;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -29,43 +28,52 @@ import java.util.Locale;
 import de.robv.android.xposed.XposedBridge;
 
 /**
- * 运行面板（系统悬浮窗）。
- *
- * 设计原则（照 EasyFloat 的单实例内核）：
- * 1. 全局同一时刻只允许存在一个窗口实例，只 addView 一次；
- * 2. 拖拽只改 WindowManager.LayoutParams 的 x/y 再 updateViewLayout，绝不重新 addView；
- * 3. 缩放同理，只改 width/height；
- * 4. 关闭走 removeViewImmediate 并清空所有静态引用，避免"原地留一个点不动的壳"；
- * 5. 不再往直播间 Activity 的 decorView 里插面板（那是分身的根源）。
+ * 运行面板：系统悬浮窗卡片。
+ * 交互参照 EasyFloat / FloatingX：
+ *  - 全局单实例，只 addView 一次
+ *  - 整卡可拖，松手贴边回弹（只改 lp 坐标）
+ *  - 折叠 = 卡片滑出屏幕只留一条在边缘，点一下滑回
+ *  - 右下角小圆点缩放（只改 lp 宽高）
  */
 public final class LogOverlay {
 
     private static final String WIN_TAG = "blth-panel";
 
+    private static final int C_BG = 0xF7FFFFFF;
+    private static final int C_BORDER = 0x18000000;
+    private static final int C_TITLE = 0xFF111827;
+    private static final int C_SUB = 0xFF6B7280;
+    private static final int C_MUTE = 0xFF9CA3AF;
+    private static final int C_ACCENT = 0xFF2563EB;
+    private static final int C_OK = 0xFF16A34A;
+    private static final int C_WARN = 0xFFD97706;
+    private static final int C_BAD = 0xFFDC2626;
+    private static final int C_TRACK = 0x14000000;
+
     private static final Object LOCK = new Object();
     private static final List<String> LINES = new ArrayList<String>();
-    private static final int MAX_LIST = 5;
+    private static final int MAX_LIST = 3;
 
     private static Context sAppCtx;
     private static WindowManager sWm;
     private static WindowManager.LayoutParams sLp;
-    private static View sRoot;               // 唯一的面板实例
-    private static boolean sKilled = false;  // 点过关闭 → 本次进程内不再自动出现
+    private static View sRoot;
+    private static boolean sKilled = false;
     private static boolean sCollapsed = false;
-    private static int sUserW = 0;           // 用户拖柄缩放后的宽（0=未缩放）
-    private static int sUserH = 0;           // 用户拖柄缩放后的高（0=跟随内容）
-    private static View sPill, sGrip;        // 缩放手柄
-    private static TextView sMinBtn;         // 折叠按钮
-    private static FrameLayout sShell;       // 窗口根容器
-    private static View sPanelRoot;          // 面板内容
-    private static View sBar;                // 收纳后的侧边小白条
-    private static int sSaveW, sSaveH, sSaveX, sSaveY;
+
+    private static int sUserW = 0, sUserH = 0;
+    private static int sSaveX, sSaveY;
 
     private static int sSelfOff = -1;
     private static boolean sSelfCheckStarted = false;
 
-    private static TextView tvState, tvRoom, tvProgress, tvText, tvLines, btnPause;
-    private static LinearLayout body;
+    private static FrameLayout sShell;
+    private static View sCard;
+    private static View sBar;
+    private static View sGrip;
+    private static TextView tvState, tvRoom, tvLabel, tvProgress, tvText, tvLines, tvPause;
+    private static View dot, fill;
+    private static FrameLayout track;
 
     private LogOverlay() {
     }
@@ -78,7 +86,6 @@ public final class LogOverlay {
         main().post(r);
     }
 
-    /** 仅 B站主进程调用一次 */
     public static void init(final Context ctx) {
         if (ctx == null) return;
         sAppCtx = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
@@ -104,7 +111,6 @@ public final class LogOverlay {
         });
     }
 
-    /** 进直播间时调用：只保证系统窗在，绝不往 Activity 里再挂一个 */
     public static void attach(final Context act) {
         sAppCtx = act.getApplicationContext() != null ? act.getApplicationContext() : act;
         post(new Runnable() {
@@ -121,9 +127,6 @@ public final class LogOverlay {
         });
     }
 
-    /** ===== 单实例窗口管理 ===== */
-
-    /** 确保有且只有一个窗口；已存在时只做可见性恢复 */
     private static void ensurePanel(Context ctx) {
         if (ctx == null) return;
         if (sRoot != null) {
@@ -132,15 +135,14 @@ public final class LogOverlay {
                 refresh();
                 return;
             }
-            removeNow();       // 有引用但已脱离窗口 → 先清干净再重建
+            removeNow();
         }
-        if (ctx == null) return;
         sWm = (WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
         if (sWm == null) return;
 
         View panel = buildPanel(ctx);
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                Math.min(dp(ctx, 300), (int) (ctx.getResources().getDisplayMetrics().widthPixels * 0.86f)),
+                Math.min(dp(ctx, 296), (int) (ctx.getResources().getDisplayMetrics().widthPixels * 0.84f)),
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -148,8 +150,8 @@ public final class LogOverlay {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 android.graphics.PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
-        lp.x = dp(ctx, 8);
-        lp.y = dp(ctx, 110);
+        lp.x = dp(ctx, 10);
+        lp.y = dp(ctx, 120);
 
         try {
             sWm.addView(panel, lp);
@@ -160,12 +162,11 @@ public final class LogOverlay {
         }
         sRoot = panel;
         sLp = lp;
-        XposedBridge.log(MainHook.TAG + " 系统悬浮窗已显示（单实例）");
+        XposedBridge.log(MainHook.TAG + " 系统悬浮窗已显示（卡片 · 单实例）");
         startSelfCheck(ctx);
         refresh();
     }
 
-    /** 立刻摘掉（主线程） */
     private static void removeNow() {
         View v = sRoot;
         sRoot = null;
@@ -181,21 +182,22 @@ public final class LogOverlay {
         }
         sWm = null;
         sLp = null;
+        sShell = null;
+        sCard = null;
+        sBar = null;
+        sGrip = null;
         tvState = null;
         tvRoom = null;
+        tvLabel = null;
         tvProgress = null;
         tvText = null;
         tvLines = null;
-        btnPause = null;
-        body = null;
-        sMinBtn = null;
-        sPill = null;
-        sPanelRoot = null;
-        sBar = null;
-        sShell = null;
+        tvPause = null;
+        dot = null;
+        fill = null;
+        track = null;
     }
 
-    /** 只更新布局，不新建 */
     private static void applyLayout() {
         if (sRoot == null || sWm == null || sLp == null) return;
         try {
@@ -204,7 +206,6 @@ public final class LogOverlay {
         }
     }
 
-    /** 悬浮窗自己也盯配置：App 关了开关，面板一定消失 */
     private static void startSelfCheck(final Context ctx) {
         if (sSelfCheckStarted) return;
         sSelfCheckStarted = true;
@@ -236,123 +237,141 @@ public final class LogOverlay {
         t.start();
     }
 
-    /** ===== 面板 UI ===== */
-
     private static View buildPanel(Context ctx) {
         FrameLayout shell = new FrameLayout(ctx);
         sShell = shell;
         shell.setTag(WIN_TAG);
-        shell.setBackground(round(0xF2141A21, dp(ctx, 14), 0xFF2C3644));
+        shell.setClipChildren(false);
 
-        LinearLayout root = new LinearLayout(ctx);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(ctx, 12), dp(ctx, 9), dp(ctx, 12), dp(ctx, 10));
+        LinearLayout card = new LinearLayout(ctx);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(cardBg(ctx));
+        int pad = dp(ctx, 14);
+        card.setPadding(pad, dp(ctx, 12), pad, dp(ctx, 12));
+        sCard = card;
 
-        // ---- 标题栏：状态 + 折叠 + 关闭 ----
         LinearLayout head = new LinearLayout(ctx);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
 
-        tvState = small(ctx, "● 运行中", 11, 0xFF34D399, true);
-        tvState.setSingleLine(true);
+        dot = new View(ctx);
+        GradientDrawable dg = new GradientDrawable();
+        dg.setShape(GradientDrawable.OVAL);
+        dg.setColor(C_OK);
+        dot.setBackground(dg);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(ctx, 8), dp(ctx, 8));
+        dlp.rightMargin = dp(ctx, 7);
+        head.addView(dot, dlp);
+
+        tvState = text(ctx, "正在运行", 13, C_TITLE, true);
         head.addView(tvState, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        final TextView min = iconBtn(ctx, sCollapsed ? "▸" : "▾");
-        sMinBtn = min;
+        TextView min = roundBtn(ctx, "—", C_SUB, 0x0F000000);
         min.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                setCollapsed(!sCollapsed, v.getContext());
+                setCollapsed(true, v.getContext());
             }
         });
-        head.addView(min);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(ctx, 30), dp(ctx, 30));
+        mlp.rightMargin = dp(ctx, 6);
+        head.addView(min, mlp);
 
-        TextView close = iconBtn(ctx, "✕");
-        close.setTextColor(0xFFFF6B6B);
+        TextView close = roundBtn(ctx, "✕", 0xFFFF6B6B, 0x14FF0000);
         close.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 shutdown(sAppCtx == null ? v.getContext() : sAppCtx);
             }
         });
-        head.addView(close);
+        head.addView(close, new LinearLayout.LayoutParams(dp(ctx, 30), dp(ctx, 30)));
+        card.addView(head);
 
-        root.addView(head, new LinearLayout.LayoutParams(
+        tvRoom = text(ctx, "房间 -", 16, C_TITLE, true);
+        tvRoom.setSingleLine(true);
+        tvRoom.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = dp(ctx, 10);
+        card.addView(tvRoom, rlp);
+
+        tvLabel = text(ctx, "", 11, C_SUB, false);
+        tvLabel.setSingleLine(true);
+        tvLabel.setEllipsize(TextUtils.TruncateAt.END);
+        card.addView(tvLabel, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // ---- 主体 ----
-        body = new LinearLayout(ctx);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(0, dp(ctx, 7), 0, 0);
-        body.setVisibility(sCollapsed ? View.GONE : View.VISIBLE);
+        track = new FrameLayout(ctx);
+        GradientDrawable tg = new GradientDrawable();
+        tg.setColor(C_TRACK);
+        tg.setCornerRadius(dp(ctx, 3));
+        track.setBackground(tg);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 5));
+        tlp.topMargin = dp(ctx, 10);
+        card.addView(track, tlp);
 
-        tvRoom = line(ctx, "房间：-", 11, 0xFFE8ECF1);
-        tvRoom.setMaxLines(2);
-        body.addView(tvRoom);
-        tvProgress = line(ctx, "进度：-", 10, 0xFF9AA6B2);
-        tvProgress.setMaxLines(1);
-        body.addView(tvProgress);
-        tvText = line(ctx, "正在发：-", 10, 0xFF60A5FA);
-        tvText.setMaxLines(2);
-        body.addView(tvText);
+        fill = new View(ctx);
+        GradientDrawable fg = new GradientDrawable();
+        fg.setColor(C_ACCENT);
+        fg.setCornerRadius(dp(ctx, 3));
+        fill.setBackground(fg);
+        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(0, dp(ctx, 5));
+        track.addView(fill, flp);
 
-        View div = new View(ctx);
-        div.setBackgroundColor(0x22FFFFFF);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 1));
-        dlp.topMargin = dp(ctx, 6);
-        dlp.bottomMargin = dp(ctx, 4);
-        body.addView(div, dlp);
+        tvProgress = text(ctx, "已发 0 条", 11, C_SUB, false);
+        tvProgress.setSingleLine(true);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        plp.topMargin = dp(ctx, 6);
+        card.addView(tvProgress, plp);
 
-        tvLines = line(ctx, "", 9, 0xFF8B96A5);
-        tvLines.setMaxLines(4);
+        tvText = text(ctx, "正在发：-", 11, C_ACCENT, false);
+        tvText.setSingleLine(true);
+        tvText.setEllipsize(TextUtils.TruncateAt.END);
+        card.addView(tvText);
+
+        tvLines = text(ctx, "", 10, C_MUTE, false);
+        tvLines.setMaxLines(MAX_LIST);
+        tvLines.setLineSpacing(dp(ctx, 2), 1f);
         tvLines.setEllipsize(TextUtils.TruncateAt.END);
-        body.addView(tvLines);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        llp.topMargin = dp(ctx, 8);
+        card.addView(tvLines, llp);
 
-        btnPause = button(ctx, "暂停", 0xFF22303F);
-        btnPause.setOnClickListener(new View.OnClickListener() {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams brlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        brlp.topMargin = dp(ctx, 12);
+        row.setLayoutParams(brlp);
+
+        tvPause = pill(ctx, "暂停", C_ACCENT, 0x1A2563EB);
+        tvPause.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 boolean paused = DanmakuTask.togglePause();
-                if (tvState != null) {
-                    tvState.setText(paused ? "● 已暂停" : "● 运行中");
-                    tvState.setTextColor(paused ? 0xFFFBBF24 : 0xFF34D399);
-                }
-                btnPause.setText(paused ? "继续" : "暂停");
+                if (tvState != null) tvState.setText(paused ? "已暂停" : "正在运行");
+                if (dot != null) setDotColor(paused ? C_WARN : C_OK);
+                tvPause.setText(paused ? "继续" : "暂停");
             }
         });
+        row.addView(tvPause, pillLp(ctx, false));
 
-        LinearLayout row1 = new LinearLayout(ctx);
-        row1.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.topMargin = dp(ctx, 8);
-        row1.setLayoutParams(rlp);
-        row1.addView(btnPause, weightLp(ctx, false));
-
-        TextView stop = button(ctx, "停止", 0xFF3F2A2A);
+        TextView stop = pill(ctx, "停止", C_BAD, 0x1ADC2626);
         stop.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 DanmakuTask.stopTask();
-                if (tvState != null) {
-                    tvState.setText("● 已停止");
-                    tvState.setTextColor(0xFFFF6B6B);
-                }
+                if (tvState != null) tvState.setText("已停止");
+                if (dot != null) setDotColor(C_BAD);
             }
         });
-        row1.addView(stop, weightLp(ctx, true));
-        body.addView(row1);
+        row.addView(stop, pillLp(ctx, false));
 
-        LinearLayout row2 = new LinearLayout(ctx);
-        row2.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams rlp2 = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp2.topMargin = dp(ctx, 6);
-        row2.setLayoutParams(rlp2);
-
-        TextView clear = button(ctx, "清空日志", 0xFF22303F);
+        TextView clear = pill(ctx, "清空", 0xFF4B5563, 0x14000000);
         clear.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -363,33 +382,23 @@ public final class LogOverlay {
                 refresh();
             }
         });
-        row2.addView(clear, weightLp(ctx, false));
+        row.addView(clear, pillLp(ctx, true));
+        card.addView(row);
 
-        TextView shut = button(ctx, "关闭", 0xFF6B1F1F);
-        shut.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                shutdown(sAppCtx == null ? v.getContext() : sAppCtx);
-            }
-        });
-        row2.addView(shut, weightLp(ctx, true));
-        body.addView(row2);
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        shell.addView(card, clp);
+        card.setVisibility(sCollapsed ? View.GONE : View.VISIBLE);
 
-        root.addView(body);
-        sPanelRoot = root;
-        shell.addView(root, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        // ---- 右下角缩放手柄 ----
         View grip = new View(ctx);
-        GradientDrawable gb = new GradientDrawable();
-        gb.setColor(0x55FFFFFF);
-        gb.setCornerRadius(dp(ctx, 3));
-        grip.setBackground(gb);
-        FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(dp(ctx, 18), dp(ctx, 18),
+        GradientDrawable gg = new GradientDrawable();
+        gg.setShape(GradientDrawable.OVAL);
+        gg.setColor(0x33000000);
+        grip.setBackground(gg);
+        FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(dp(ctx, 12), dp(ctx, 12),
                 Gravity.BOTTOM | Gravity.END);
-        glp.rightMargin = dp(ctx, 5);
-        glp.bottomMargin = dp(ctx, 5);
+        glp.rightMargin = dp(ctx, 8);
+        glp.bottomMargin = dp(ctx, 8);
         grip.setOnTouchListener(new View.OnTouchListener() {
             private int startW, startH;
             private float downX, downY;
@@ -406,10 +415,8 @@ public final class LogOverlay {
                         return true;
                     case MotionEvent.ACTION_MOVE:
                         if (sLp == null) return false;
-                        int w = Math.max(dp(null, 200),
-                                startW + (int) (e.getRawX() - downX));
-                        int h = Math.max(dp(null, 120),
-                                startH + (int) (e.getRawY() - downY));
+                        int w = Math.max(dp(null, 220), startW + (int) (e.getRawX() - downX));
+                        int h = Math.max(dp(null, 150), startH + (int) (e.getRawY() - downY));
                         sLp.width = w;
                         sLp.height = h;
                         sUserW = w;
@@ -420,18 +427,15 @@ public final class LogOverlay {
                 return false;
             }
         });
-        sPill = grip;
+        sGrip = grip;
         grip.setVisibility(sCollapsed ? View.GONE : View.VISIBLE);
         shell.addView(grip, glp);
 
-        // ---- 收纳态的侧边小白条 ----
-        final View bar = new View(ctx);
+        View bar = new View(ctx);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xF2FFFFFF);
+        bg.setColor(C_ACCENT);
         bg.setCornerRadius(dp(ctx, 3));
         bar.setBackground(bg);
-        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
-                dp(ctx, 7), dp(ctx, 68), Gravity.CENTER);
         sBar = bar;
         bar.setVisibility(sCollapsed ? View.VISIBLE : View.GONE);
         bar.setOnTouchListener(new View.OnTouchListener() {
@@ -450,7 +454,7 @@ public final class LogOverlay {
                         float dy = e.getRawY() - downY;
                         if (Math.abs(dy) < dp(null, 5)) return true;
                         moved = true;
-                        sLp.y = Math.max(0, sLp.y + (int) (dy));
+                        sLp.y = Math.max(0, sLp.y + (int) dy);
                         downY = e.getRawY();
                         applyLayout();
                         return true;
@@ -461,65 +465,111 @@ public final class LogOverlay {
                 return false;
             }
         });
-        shell.addView(bar, blp);
+        shell.addView(bar, barLp(ctx, true));
 
-        // ---- 标题栏拖拽：只改坐标 ----
-        head.setOnTouchListener(new View.OnTouchListener() {
-            private int startX, startY;
-            private float downX, downY;
-            private boolean dragged;
-
-            @Override
-            public boolean onTouch(View v, MotionEvent e) {
-                if (sLp == null) return false;
-                switch (e.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
-                        startX = sLp.x;
-                        startY = sLp.y;
-                        downX = e.getRawX();
-                        downY = e.getRawY();
-                        dragged = false;
-                        return true;
-                    case MotionEvent.ACTION_MOVE:
-                        float dx = e.getRawX() - downX;
-                        float dy = e.getRawY() - downY;
-                        if (!dragged && Math.abs(dx) + Math.abs(dy) < dp(null, 4)) return true;
-                        dragged = true;
-                        sLp.x = startX + (int) dx;
-                        sLp.y = Math.max(0, startY + (int) dy);
-                        applyLayout();
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                    case MotionEvent.ACTION_CANCEL:
-                        if (dragged) snapToEdge();
-                        return true;
-                }
-                return false;
-            }
-        });
+        OnDrag drag = new OnDrag();
+        shell.setOnTouchListener(drag);
+        card.setOnTouchListener(drag);
 
         return shell;
     }
 
-    /** 收纳/展开：仿 EasyFloat 的贴边半隐藏——整窗滑出屏幕，只留一条在边缘 */
+    private static final class OnDrag implements View.OnTouchListener {
+        private int startX, startY;
+        private float downX, downY;
+        private boolean dragged;
+
+        @Override
+        public boolean onTouch(View v, MotionEvent e) {
+            if (sLp == null || sCollapsed) return false;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    startX = sLp.x;
+                    startY = sLp.y;
+                    downX = e.getRawX();
+                    downY = e.getRawY();
+                    dragged = false;
+                    return false;
+                case MotionEvent.ACTION_MOVE:
+                    float dx = e.getRawX() - downX;
+                    float dy = e.getRawY() - downY;
+                    if (!dragged && Math.abs(dx) + Math.abs(dy) < dp(null, 8)) return false;
+                    dragged = true;
+                    sLp.x = startX + (int) dx;
+                    sLp.y = Math.max(0, startY + (int) dy);
+                    applyLayout();
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (dragged) {
+                        snapToEdge();
+                        return true;
+                    }
+                    return false;
+            }
+            return false;
+        }
+    }
+
+    private static FrameLayout.LayoutParams barLp(Context ctx, boolean left) {
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
+                dp(ctx, 6), dp(ctx, 56),
+                Gravity.CENTER_VERTICAL | (left ? Gravity.START : Gravity.END));
+        if (left) blp.leftMargin = dp(ctx, 2);
+        else blp.rightMargin = dp(ctx, 2);
+        return blp;
+    }
+
+    private static void snapToEdge() {
+        if (sRoot == null || sLp == null) return;
+        int width = sRoot.getWidth() > 0 ? sRoot.getWidth() : sLp.width;
+        int screenW = sRoot.getResources().getDisplayMetrics().widthPixels;
+        int to = (sLp.x + width / 2) < screenW / 2 ? dp(null, 6) : screenW - width - dp(null, 6);
+        animateX(to);
+    }
+
+    private static void animateX(final int to) {
+        if (sLp == null) return;
+        int from = sLp.x;
+        if (from == to) return;
+        ValueAnimator a = ValueAnimator.ofInt(from, to);
+        a.setDuration(180L);
+        a.setInterpolator(new DecelerateInterpolator());
+        a.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator anim) {
+                if (sLp == null) {
+                    anim.cancel();
+                    return;
+                }
+                sLp.x = (Integer) anim.getAnimatedValue();
+                applyLayout();
+            }
+        });
+        a.start();
+    }
+
     private static void setCollapsed(final boolean collapse, final Context ctx) {
         sCollapsed = collapse;
         post(new Runnable() {
             @Override
             public void run() {
                 if (sLp == null || sRoot == null) return;
-                final int screenW = ctx == null ? 1080 : ctx.getResources().getDisplayMetrics().widthPixels;
-                final int viewW = sRoot.getWidth() > 0 ? sRoot.getWidth() : sLp.width;
-                final int peek = dp(null, 10);       // 边缘留出的可见宽度
+                Context c = ctx != null ? ctx : sAppCtx;
+                int screenW = c == null ? 1080 : c.getResources().getDisplayMetrics().widthPixels;
+                int viewW = sRoot.getWidth() > 0 ? sRoot.getWidth() : sLp.width;
+                int peek = dp(null, 10);
 
                 if (collapse) {
                     sSaveX = sLp.x;
                     sSaveY = sLp.y;
                     boolean left = (sLp.x + viewW / 2) < screenW / 2;
-
-                    // 只显示一根白条，位置贴到将露出的那一边
-                    if (sPanelRoot != null) sPanelRoot.setVisibility(View.GONE);
-                    if (sPill != null) sPill.setVisibility(View.GONE);
+                    if (sCard != null) sCard.setVisibility(View.GONE);
+                    if (sGrip != null) sGrip.setVisibility(View.GONE);
+                    if (sBar != null) {
+                        sBar.setVisibility(View.VISIBLE);
+                        sBar.setLayoutParams(barLp(c, left));
+                    }
                     if (sShell != null) {
                         sShell.setBackground(null);
                         sShell.setClickable(true);
@@ -530,89 +580,20 @@ public final class LogOverlay {
                             }
                         });
                     }
-                    if (sBar != null) {
-                        sBar.setVisibility(View.VISIBLE);
-                        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
-                                dp(null, 6), dp(null, 64), Gravity.CENTER_VERTICAL | (left ? Gravity.START : Gravity.END));
-                        if (left) blp.leftMargin = dp(null, 2);
-                        else blp.rightMargin = dp(null, 2);
-                        sBar.setLayoutParams(blp);
-                    }
-                    // 关键：不改宽高，只把 x 推到屏幕外，布局完全不动
-                    int target = left ? -(viewW - peek) : screenW - peek;
-                    slideTo(target);
+                    animateX(left ? -(viewW - peek) : screenW - peek);
                 } else {
-                    if (sPanelRoot != null) sPanelRoot.setVisibility(View.VISIBLE);
-                    if (sPill != null) sPill.setVisibility(View.VISIBLE);
+                    if (sCard != null) sCard.setVisibility(View.VISIBLE);
+                    if (sGrip != null) sGrip.setVisibility(View.VISIBLE);
                     if (sBar != null) sBar.setVisibility(View.GONE);
                     if (sShell != null) {
                         sShell.setClickable(false);
                         sShell.setOnClickListener(null);
-                        sShell.setBackground(round(0xF2141A21, dp(null, 14), 0xFF2C3644));
                     }
-                    int target = Math.max(0, Math.min(sSaveX, screenW - viewW));
-                    slideTo(target);
+                    animateX(Math.max(dp(null, 6), Math.min(sSaveX, screenW - viewW)));
                 }
             }
         });
     }
-
-    /** 只动 x，不重建窗口 */
-    private static void slideTo(int toX) {
-        if (sLp == null) return;
-        final int from = sLp.x;
-        if (from == toX) {
-            applyLayout();
-            return;
-        }
-        ValueAnimator a = ValueAnimator.ofInt(from, toX);
-        a.setDuration(200L);
-        a.setInterpolator(new DecelerateInterpolator());
-        a.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-            @Override
-            public void onAnimationUpdate(ValueAnimator anim) {
-                if (sLp == null) {
-                    anim.cancel();
-                    return;
-                }
-                sLp.x = (Integer) anim.getAnimatedValue();
-                applyLayout();
-            }
-        });
-        a.start();
-    }
-
-    private static int screenH(Context ctx) {
-        if (ctx == null) return 2000;
-        return ctx.getResources().getDisplayMetrics().heightPixels;
-    }
-
-    /** 松手后贴到最近的左右边（值动画改 x，不重建窗口） */
-    private static void snapToEdge() {
-        if (sRoot == null || sLp == null || sWm == null) return;
-        final int width = sRoot.getWidth() > 0 ? sRoot.getWidth() : sLp.width;
-        int screenW = sRoot.getResources().getDisplayMetrics().widthPixels;
-        final int from = sLp.x;
-        final int to = (from + width / 2) < screenW / 2 ? dp(null, 6) : screenW - width - dp(null, 6);
-        if (from == to) return;
-        ValueAnimator a = ValueAnimator.ofInt(from, to);
-        a.setDuration(160L);
-        a.setInterpolator(new DecelerateInterpolator());
-        a.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-            @Override
-            public void onAnimationUpdate(ValueAnimator anim) {
-                if (sLp == null) {
-                    anim.cancel();
-                    return;
-                }
-                sLp.x = (Integer) anim.getAnimatedValue();
-                applyLayout();
-            }
-        });
-        a.start();
-    }
-
-    /** ===== 对外：日志与进度 ===== */
 
     public static void log(String msg) {
         XposedBridge.log(msg);
@@ -643,7 +624,7 @@ public final class LogOverlay {
     private static String shorten(String msg) {
         if (msg == null) return "";
         String s = msg.startsWith(MainHook.TAG) ? msg.substring(MainHook.TAG.length()).trim() : msg;
-        return s.length() > 46 ? s.substring(0, 46) + "…" : s;
+        return s.length() > 40 ? s.substring(0, 40) + "…" : s;
     }
 
     public static void clearLines() {
@@ -668,12 +649,13 @@ public final class LogOverlay {
             extra = label.replace("(", "").replace(")", "")
                     .replace("房间" + room, "").replace("房间", "").trim();
         }
-        final String s = "房间 " + room + (extra.length() > 0 ? " · " + extra : "")
-                + (total > 0 ? ("（每房 " + total + " 条）") : "（连续发送）");
+        final String r = "房间 " + room;
+        final String lb = extra + (total > 0 ? ("  ·  每房 " + total + " 条") : "  ·  连续发送");
         post(new Runnable() {
             @Override
             public void run() {
-                if (tvRoom != null) tvRoom.setText(s);
+                if (tvRoom != null) tvRoom.setText(r);
+                if (tvLabel != null) tvLabel.setText(lb);
             }
         });
     }
@@ -683,12 +665,31 @@ public final class LogOverlay {
             @Override
             public void run() {
                 if (tvProgress != null) {
-                    tvProgress.setText(total > 0 ? ("本房 " + done + "/" + total + " 条")
+                    tvProgress.setText(total > 0 ? ("本房 " + done + " / " + total + " 条")
                             : ("已发 " + done + " 条"));
                 }
                 if (tvText != null) tvText.setText("正在发：" + text);
+                int pct = total > 0 ? Math.min(100, (int) (done * 100L / total)) : 100;
+                setBarPct(pct);
             }
         });
+    }
+
+    private static void setBarPct(int pct) {
+        if (track == null || fill == null) return;
+        int w = track.getWidth();
+        if (w <= 0) return;
+        ViewGroup.LayoutParams lp = fill.getLayoutParams();
+        lp.width = (int) (w * (pct / 100f));
+        fill.setLayoutParams(lp);
+    }
+
+    private static void setDotColor(int color) {
+        if (dot == null) return;
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(color);
+        dot.setBackground(d);
     }
 
     private static void refresh() {
@@ -705,7 +706,6 @@ public final class LogOverlay {
         });
     }
 
-    /** 点「关闭」/ App 关总开关：摘窗口 + 停发送，不改用户配置 */
     public static void shutdown(final Context ctx) {
         sKilled = true;
         DanmakuTask.stopTask();
@@ -723,7 +723,6 @@ public final class LogOverlay {
         }, "blth-shutdown").start();
     }
 
-    /** 收到开启指令：把面板挂回来（单实例，不会重复） */
     public static void revive(final Context ctx) {
         sKilled = false;
         sSelfCheckStarted = false;
@@ -736,7 +735,6 @@ public final class LogOverlay {
         });
     }
 
-    /** 真正摘窗口（主线程） */
     public static void destroyPanel() {
         sKilled = true;
         post(new Runnable() {
@@ -747,9 +745,7 @@ public final class LogOverlay {
         });
     }
 
-    /** ===== 控件工具 ===== */
-
-    private static TextView small(Context c, String s, int sp, int color, boolean bold) {
+    private static TextView text(Context c, String s, int sp, int color, boolean bold) {
         TextView t = new TextView(c);
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
@@ -758,54 +754,46 @@ public final class LogOverlay {
         return t;
     }
 
-    private static TextView line(Context c, String s, int sp, int color) {
-        TextView t = new TextView(c);
-        t.setText(s);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-        t.setTextColor(color);
-        t.setMaxLines(2);
-        t.setEllipsize(TextUtils.TruncateAt.END);
-        t.setPadding(0, dp(c, 1), 0, dp(c, 1));
-        t.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return t;
-    }
-
-    private static TextView iconBtn(Context c, String s) {
+    private static TextView roundBtn(Context c, String s, int color, int bg) {
         TextView t = new TextView(c);
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        t.setTextColor(0xFF8B96A5);
+        t.setTextColor(color);
         t.setGravity(Gravity.CENTER);
-        t.setBackground(round(0x00000000, dp(c, 6), 0));
-        t.setLayoutParams(new LinearLayout.LayoutParams(dp(c, 28), dp(c, 28)));
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(bg);
+        d.setCornerRadius(dp(c, 15));
+        t.setBackground(d);
         return t;
     }
 
-    private static LinearLayout.LayoutParams weightLp(Context c, boolean last) {
+    private static TextView pill(Context c, String s, int color, int bg) {
+        TextView t = new TextView(c);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        t.setTextColor(color);
+        t.setSingleLine(true);
+        t.setGravity(Gravity.CENTER);
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(bg);
+        d.setCornerRadius(dp(c, 10));
+        t.setBackground(d);
+        t.setPadding(0, dp(c, 9), 0, dp(c, 9));
+        return t;
+    }
+
+    private static LinearLayout.LayoutParams pillLp(Context c, boolean last) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        if (!last) lp.rightMargin = dp(c, 6);
+        if (!last) lp.rightMargin = dp(c, 8);
         return lp;
     }
 
-    private static TextView button(Context c, String s, int bg) {
-        TextView t = new TextView(c);
-        t.setText(s);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        t.setTextColor(Color.WHITE);
-        t.setSingleLine(true);
-        t.setGravity(Gravity.CENTER);
-        t.setBackground(round(bg, dp(c, 8), 0));
-        t.setPadding(dp(c, 4), dp(c, 7), dp(c, 4), dp(c, 7));
-        return t;
-    }
-
-    private static GradientDrawable round(int color, int radius, int stroke) {
+    private static GradientDrawable cardBg(Context c) {
         GradientDrawable d = new GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(radius);
-        if (stroke != 0) d.setStroke(dp(null, 1), stroke);
+        d.setColor(C_BG);
+        d.setCornerRadius(dp(c, 18));
+        d.setStroke(dp(c, 1), C_BORDER);
         return d;
     }
 
