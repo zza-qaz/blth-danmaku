@@ -40,11 +40,15 @@ public final class LogOverlay {
     private static final String WIN_TAG = "blth-panel";
 
     private static final int C_BG = 0xF7FFFFFF;
-    private static final int C_BORDER = 0x18000000;
-    private static final int C_TITLE = 0xFF111827;
-    private static final int C_SUB = 0xFF6B7280;
-    private static final int C_MUTE = 0xFF9CA3AF;
-    private static final int C_ACCENT = 0xFF2563EB;
+    private static final int C_BORDER = 0x33FFFFFF;
+    private static final int C_TITLE = 0xFFFFFFFF;
+    private static final int C_SUB = 0xB3FFFFFF;
+    private static final int C_MUTE = 0x80FFFFFF;
+    private static final int C_ACCENT = 0xFF60A5FA;
+
+    /** 设置页可调：文字色 / 侧边条色 */
+    private static volatile int sTextColor = 0xFFFFFFFF;
+    private static volatile int sTabColor = 0xFFFF4D4D;
     private static final int C_OK = 0xFF16A34A;
     private static final int C_WARN = 0xFFD97706;
     private static final int C_BAD = 0xFFDC2626;
@@ -313,7 +317,7 @@ public final class LogOverlay {
         head.addView(tvState, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView min = roundBtn(ctx, "—", C_SUB, 0x0F000000);
+        TextView min = roundBtn(ctx, "—", 0xE6FFFFFF, 0x33FFFFFF);
         min.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -394,7 +398,7 @@ public final class LogOverlay {
         brlp.topMargin = dp(ctx, 12);
         row.setLayoutParams(brlp);
 
-        tvPause = pill(ctx, "暂停", C_ACCENT, 0x1A2563EB);
+        tvPause = pill(ctx, "暂停", 0xFFFFFFFF, 0x552563EB);
         tvPause.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -406,7 +410,7 @@ public final class LogOverlay {
         });
         row.addView(tvPause, pillLp(ctx, false));
 
-        tvStop = pill(ctx, "停止", C_BAD, 0x1ADC2626);
+        tvStop = pill(ctx, "停止", 0xFFFFFFFF, 0x55DC2626);
         tvStop.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -432,17 +436,7 @@ public final class LogOverlay {
         });
         row.addView(tvStop, pillLp(ctx, false));
 
-        TextView like = pill(ctx, "点赞", 0xFFB45309, 0x1AF59E0B);
-        like.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                DanmakuTask.likeTest(sCurRoom);
-                if (tvState != null && sCurRoom > 0L) tvState.setText("点赞中…");
-            }
-        });
-        row.addView(like, pillLp(ctx, false));
-
-        TextView clear = pill(ctx, "清空", 0xFF4B5563, 0x14000000);
+        TextView clear = pill(ctx, "清空", 0xE6FFFFFF, 0x33FFFFFF);
         clear.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -762,11 +756,37 @@ public final class LogOverlay {
         dot.setBackground(d);
     }
 
+    /** 从配置读文字色 / 侧边条色，实时套到已有控件上 */
+    private static void applyColors() {
+        try {
+            Context c = sAppCtx;
+            if (c == null) return;
+            ConfigStore.Config cfg = ConfigStore.load(c);
+            sTextColor = cfg.overlayTextColor;
+            sTabColor = cfg.tabBarColor;
+        } catch (Throwable ignored) {
+        }
+        int t = sTextColor;
+        if (tvState != null) tvState.setTextColor(t);
+        if (tvRoom != null) tvRoom.setTextColor(t);
+        if (tvLabel != null) tvLabel.setTextColor(withAlpha(t, 0.72f));
+        if (tvProgress != null) tvProgress.setTextColor(withAlpha(t, 0.72f));
+        if (tvLines != null) tvLines.setTextColor(withAlpha(t, 0.55f));
+        if (sBar != null) sBar.setBackground(tabBg(sAppCtx));
+    }
+
+    private static int withAlpha(int color, float f) {
+        int a = (int) (android.graphics.Color.alpha(color) * f);
+        return android.graphics.Color.argb(a, android.graphics.Color.red(color),
+                android.graphics.Color.green(color), android.graphics.Color.blue(color));
+    }
+
     private static void refresh() {
         post(new Runnable() {
             @Override
             public void run() {
                 if (tvLines == null) return;
+                applyColors();
                 StringBuilder sb = new StringBuilder();
                 synchronized (LOCK) {
                     for (String l : LINES) sb.append(l).append('\n');
@@ -870,12 +890,31 @@ public final class LogOverlay {
 
     /** 折起来后的小白条，也用同一套玻璃质感 */
     private static GradientDrawable tabBg(Context c) {
-        // 折起来后的小红条：高饱和红渐变 + 亮边，一眼能看见
+        // 折起来后的小条：颜色可配置（默认红），加一圈亮边保证可见
+        int base = sTabColor;
+        int top = base;
+        int bottom = darken(base, 0.22f);
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xFFFF4D4D, 0xFFD01F1F});
+                new int[]{top, bottom});
         d.setCornerRadius(dp(c, 11));
-        d.setStroke(dp(c, 2), 0xCCFFD5D5);
+        d.setStroke(dp(c, 2), lighten(base, 0.62f));
         return d;
+    }
+
+    private static int darken(int color, float f) {
+        int a = android.graphics.Color.alpha(color);
+        int r = (int) (android.graphics.Color.red(color) * (1 - f));
+        int g = (int) (android.graphics.Color.green(color) * (1 - f));
+        int b = (int) (android.graphics.Color.blue(color) * (1 - f));
+        return android.graphics.Color.argb(a == 0 ? 255 : a, r, g, b);
+    }
+
+    private static int lighten(int color, float f) {
+        int a = android.graphics.Color.alpha(color);
+        int r = (int) (android.graphics.Color.red(color) + (255 - android.graphics.Color.red(color)) * f);
+        int g = (int) (android.graphics.Color.green(color) + (255 - android.graphics.Color.green(color)) * f);
+        int b = (int) (android.graphics.Color.blue(color) + (255 - android.graphics.Color.blue(color)) * f);
+        return android.graphics.Color.argb(a == 0 ? 255 : a, Math.min(255, r), Math.min(255, g), Math.min(255, b));
     }
 
     private static int dp(Context c, int v) {

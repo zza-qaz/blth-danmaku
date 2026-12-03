@@ -49,6 +49,8 @@ public class ConfigActivity extends Activity {
     private static final String KEYWORD = "雨说体育徐静雨";
 
     private int accent = 0xFF3B82F6;
+    private int overlayTextColor = 0xFFFFFFFF;
+    private int tabBarColor = 0xFFFF4D4D;
     private int bgColor = 0xFF0E1116;
     private String bgUri = "";
     private boolean glassOn = true;
@@ -96,6 +98,8 @@ public class ConfigActivity extends Activity {
         super.onCreate(b);
         ConfigStore.Config c = ConfigStore.load(this);
         accent = c.accentColor;
+        overlayTextColor = c.overlayTextColor;
+        tabBarColor = c.tabBarColor;
         bgColor = c.bgColor;
         bgUri = c.bgUri;
         glassOn = c.glass;
@@ -865,7 +869,57 @@ public class ConfigActivity extends Activity {
         card2.addView(export);
         page.addView(card2);
         animIn(card2, 1);
+
+        LinearLayout card3 = card();
+        card3.addView(label("悬浮窗文字颜色"));
+        card3.addView(colorRow(new int[]{0xFFFFFFFF, 0xFFF5EFE6, 0xFFBFEFFF,
+                0xFFFFF3C4, 0xFFFFD9E2, 0xFFD6DBE3}, overlayTextColor, 0));
+        card3.addView(hint("深色玻璃底上建议用亮色，选完进直播间即生效。"));
+        page.addView(card3);
+        animIn(card3, 2);
+
+        LinearLayout card4 = card();
+        card4.addView(label("侧边折叠条颜色"));
+        card4.addView(colorRow(new int[]{0xFFFF4D4D, 0xFFFF9A3D, 0xFF35C759,
+                0xFF3B82F6, 0xFF8B5CF6, 0xFF22D3EE}, tabBarColor, 1));
+        card4.addView(hint("收起悬浮窗后露在屏幕边缘的那条，自动加深描边。"));
+        page.addView(card4);
+        animIn(card4, 3);
         return page;
+    }
+
+    /** 颜色选择行：0=文字色 1=侧边条色 */
+    private LinearLayout colorRow(int[] colors, int current, final int kind) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout row = null;
+        for (int i = 0; i < colors.length; i++) {
+            if (i % 6 == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setPadding(0, dp(6), 0, dp(6));
+                wrap.addView(row);
+            }
+            final int cc = colors[i];
+            final boolean active = cc == current;
+            View dot = new View(this);
+            GradientDrawable d = new GradientDrawable();
+            d.setShape(GradientDrawable.OVAL);
+            d.setColor(cc);
+            d.setStroke(dp(active ? 3 : 1), active ? 0xFFFFFFFF : 0x33FFFFFF);
+            dot.setBackground(d);
+            dot.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (kind == 0) overlayTextColor = cc;
+                    else tabBarColor = cc;
+                    saveAndRedraw();
+                }
+            });
+            dot.setLayoutParams(dotLp());
+            row.addView(dot);
+        }
+        return wrap;
     }
 
     /** ===== 页 5：我的 ===== */
@@ -1276,6 +1330,8 @@ public class ConfigActivity extends Activity {
         }
 
         c.accentColor = accent;
+        c.overlayTextColor = overlayTextColor;
+        c.tabBarColor = tabBarColor;
         c.bgUri = bgUri;
         c.bgColor = bgColor;
         c.glass = swGlass != null ? swGlass.isChecked() : old.glass;

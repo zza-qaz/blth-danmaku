@@ -58,6 +58,8 @@ public final class ConfigStore {
         public String oneClickCustom = "来了";
         public long oneIntervalMs = 2000L;      // 徐静雨档位发送间隔（B站 有频率限制，默认 2 秒）
         public boolean glass = true;   // 玻璃效果（真磨砂：窗口背景模糊 + 半透卡片）
+        public int overlayTextColor = 0xFFFFFFFF;  // 悬浮窗文字颜色
+        public int tabBarColor = 0xFFFF4D4D;       // 侧边折叠条颜色
         public int onSeq = 0;      // 点「开」时 +1，B站 进程见到新值就重新开始发送
         public int offSeq = 0;     // 点「一键关闭」时 +1，B站 进程见到新值就停任务并销毁悬浮窗
         public int clearSeq = 0;
@@ -105,6 +107,8 @@ public final class ConfigStore {
                 o.put("oneClickCustom", oneClickCustom);
                 o.put("oneIntervalMs", oneIntervalMs);
                 o.put("glass", glass);
+                o.put("overlayTextColor", overlayTextColor);
+                o.put("tabBarColor", tabBarColor);
                 o.put("clearSeq", clearSeq);
                 o.put("offSeq", offSeq);
                 o.put("onSeq", onSeq);
@@ -143,6 +147,8 @@ public final class ConfigStore {
                 c.oneClickCustom = o.optString("oneClickCustom", "来了");
                 c.oneIntervalMs = o.optLong("oneIntervalMs", 2000L);
                 c.glass = o.optBoolean("glass", true);
+                c.overlayTextColor = o.optInt("overlayTextColor", 0xFFFFFFFF);
+                c.tabBarColor = o.optInt("tabBarColor", 0xFFFF4D4D);
                 c.clearSeq = o.optInt("clearSeq", 0);
                 c.offSeq = o.optInt("offSeq", 0);
                 c.onSeq = o.optInt("onSeq", 0);
