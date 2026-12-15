@@ -56,6 +56,7 @@ public final class ConfigStore {
         public long oneClickRoom = 21669525L;
         public String oneClickMode = "seq";     // seq=1,2,3递增 / time=当前时间 / custom=自定义
         public String oneClickCustom = "来了";
+        public List<String> oneClickCustoms = new ArrayList<String>();  // 自定义多条：逐条轮换
         public long oneIntervalMs = 2000L;      // 徐静雨档位发送间隔（B站 有频率限制，默认 2 秒）
         public boolean glass = true;   // 玻璃效果（真磨砂：窗口背景模糊 + 半透卡片）
         public int onSeq = 0;      // 点「开」时 +1，B站 进程见到新值就重新开始发送
@@ -103,6 +104,9 @@ public final class ConfigStore {
                 o.put("oneClickRoom", oneClickRoom);
                 o.put("oneClickMode", oneClickMode);
                 o.put("oneClickCustom", oneClickCustom);
+                JSONArray oc = new JSONArray();
+                for (String s : oneClickCustoms) oc.put(s);
+                o.put("oneClickCustoms", oc);
                 o.put("oneIntervalMs", oneIntervalMs);
                 o.put("glass", glass);
                 o.put("clearSeq", clearSeq);
@@ -141,6 +145,22 @@ public final class ConfigStore {
                 c.oneClickRoom = o.optLong("oneClickRoom", 21669525L);
                 c.oneClickMode = o.optString("oneClickMode", "seq");
                 c.oneClickCustom = o.optString("oneClickCustom", "来了");
+                JSONArray ocs = o.optJSONArray("oneClickCustoms");
+                if (ocs != null) {
+                    for (int i = 0; i < ocs.length(); i++) {
+                        String s = ocs.optString(i, "");
+                        if (s != null && s.trim().length() > 0) c.oneClickCustoms.add(s.trim());
+                    }
+                }
+                // 旧配置迁移：多条为空时，把单条旧文案按换行拆开
+                if (c.oneClickCustoms.isEmpty()) {
+                    String old = c.oneClickCustom;
+                    if (old != null && old.trim().length() > 0) {
+                        for (String line : old.split("\\r?\\n")) {
+                            if (line.trim().length() > 0) c.oneClickCustoms.add(line.trim());
+                        }
+                    }
+                }
                 c.oneIntervalMs = o.optLong("oneIntervalMs", 2000L);
                 c.glass = o.optBoolean("glass", true);
                 c.clearSeq = o.optInt("clearSeq", 0);

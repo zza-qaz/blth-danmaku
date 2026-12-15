@@ -524,6 +524,8 @@ public final class DanmakuTask {
     private static boolean SECOND_TEXT = false;   // 一键档位：文案不用固定列表
     private static String ONE_MODE = "seq";        // seq / time / custom
     private static String ONE_CUSTOM = "";
+    private static String[] ONE_CUSTOMS = null;    // 自定义多条：逐条轮换
+    private static int oneCustomIdx = 0;
     private static int sSeq = 0;
 
     private static synchronized String nextText() {
@@ -532,6 +534,11 @@ public final class DanmakuTask {
                 return new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
             }
             if ("custom".equals(ONE_MODE)) {
+                if (ONE_CUSTOMS != null && ONE_CUSTOMS.length > 0) {
+                    String t = ONE_CUSTOMS[oneCustomIdx % ONE_CUSTOMS.length];
+                    oneCustomIdx++;
+                    return t;
+                }
                 return ONE_CUSTOM == null || ONE_CUSTOM.length() == 0 ? "1" : ONE_CUSTOM;
             }
             return String.valueOf(++sSeq);   // 1,2,3,4… 每秒叠加
@@ -695,6 +702,9 @@ public final class DanmakuTask {
             SECOND_TEXT = true;
             ONE_MODE = c.oneClickMode;
             ONE_CUSTOM = c.oneClickCustom;
+            ONE_CUSTOMS = c.oneClickCustoms != null && !c.oneClickCustoms.isEmpty()
+                    ? c.oneClickCustoms.toArray(new String[0]) : null;
+            oneCustomIdx = 0;
             sSeq = 0;
             LogOverlay.log(MainHook.TAG + " 一键档位：" + c.oneClickRoom + " 每秒一条 内容=秒数");
         }
@@ -792,6 +802,9 @@ public final class DanmakuTask {
                 SECOND_TEXT = true;
                 ONE_MODE = cc.oneClickMode;
                 ONE_CUSTOM = cc.oneClickCustom;
+                ONE_CUSTOMS = cc.oneClickCustoms != null && !cc.oneClickCustoms.isEmpty()
+                        ? cc.oneClickCustoms.toArray(new String[0]) : null;
+                oneCustomIdx = 0;
                 ROOMS = new long[]{cc.oneClickRoom};
                 INTERVAL_MS = Math.max(500L, cc.oneIntervalMs);
                 sSeq = 0;
