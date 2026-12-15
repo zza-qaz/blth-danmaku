@@ -31,7 +31,8 @@ jobs:
         run: |
           VER=$(grep -E 'versionName "' app/build.gradle | sed -E 's/.*versionName "([^"]+)".*/\1/')
           echo "version=$VER" >> "$GITHUB_OUTPUT"
-          if [ "${GITHUB_REF##*/}" = "ui/glass2" ]; then
+          echo "ref=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_NAME" = "ui/glass2" ]; then
             echo "suffix=glass2" >> "$GITHUB_OUTPUT"
           else
             echo "suffix=main" >> "$GITHUB_OUTPUT"
