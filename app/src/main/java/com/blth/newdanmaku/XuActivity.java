@@ -39,7 +39,9 @@ public class XuActivity extends Activity {
     private TextView tvMode1, tvMode2, tvMode3, tvState, tvStat;
     private TextView tvGap1, tvGap2, tvGap3;
     private Switch swPower;
-    private EditText etCustom;
+    private final java.util.List<EditText> customEdits = new java.util.ArrayList<EditText>();
+    private LinearLayout customRows;
+    private LinearLayout customBox;
     private Handler ticker;
 
     @Override
@@ -136,16 +138,30 @@ public class XuActivity extends Activity {
         chips.addView(tvMode3, weight());
         cardB.addView(chips);
 
-        etCustom = new EditText(this);
-        etCustom.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        etCustom.setTextColor(0xFFE8ECF1);
-        etCustom.setHintTextColor(0xFF6B7684);
-        etCustom.setHint("自定义内容（每条都发这个）");
-        etCustom.setBackground(box(0xFF11161C, dp(8)));
-        etCustom.setPadding(dp(10), dp(8), dp(10), dp(8));
-        etCustom.setText(c.oneClickCustom);
-        cardB.addView(etCustom, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        customBox = new LinearLayout(this);
+        customBox.setOrientation(LinearLayout.VERTICAL);
+        customRows = new LinearLayout(this);
+        customRows.setOrientation(LinearLayout.VERTICAL);
+        customBox.addView(customRows);
+
+        java.util.List<String> initList = c.oneClickCustoms;
+        if (initList == null || initList.isEmpty()) {
+            initList = new java.util.ArrayList<String>();
+            if (c.oneClickCustom != null && c.oneClickCustom.trim().length() > 0)
+                initList.add(c.oneClickCustom.trim());
+        }
+        if (initList.isEmpty()) initList.add("");
+        for (String t : initList) addCustomRow(t);
+
+        Button addBtn = solid("＋ 加一条");
+        addBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                addCustomRow("");
+            }
+        });
+        customBox.addView(addBtn);
+        cardB.addView(customBox);
         page.addView(cardB);
 
         LinearLayout cardC = card();
@@ -270,15 +286,25 @@ public class XuActivity extends Activity {
         if (ticker != null) ticker.removeCallbacksAndMessages(null);
     }
 
+    /** 收集界面多条自定义文案，写入配置；第一条回填旧字段兼容 */
+    private void applyCustoms(ConfigStore.Config cfg) {
+        cfg.oneClickCustoms.clear();
+        if (customEdits != null) {
+            for (EditText e : customEdits) {
+                String s = e.getText().toString().trim();
+                if (s.length() > 0 && s.length() <= 30) cfg.oneClickCustoms.add(s);
+            }
+        }
+        if (cfg.oneClickCustoms.isEmpty()) cfg.oneClickCustoms.add("来了");
+        cfg.oneClickCustom = cfg.oneClickCustoms.get(0);
+    }
+
     /** 只持久化档位设置（模式 / 间隔 / 自定义文案），不动开关与序号 */
     private void persistSettings() {
         ConfigStore.Config cfg = ConfigStore.load(this);
         cfg.oneClickMode = mode;
         cfg.oneIntervalMs = gapMs;
-        if (etCustom != null) {
-            String t = etCustom.getText().toString().trim();
-            cfg.oneClickCustom = t.length() == 0 ? "来了" : t;
-        }
+        applyCustoms(cfg);
         ConfigStore.writeJson(this, cfg.toJson());
     }
 
@@ -289,10 +315,7 @@ public class XuActivity extends Activity {
         cfg.oneClickRoom = ROOM;
         cfg.oneClickMode = mode;
         cfg.oneIntervalMs = gapMs;
-        if (etCustom != null) {
-            String t = etCustom.getText().toString().trim();
-            cfg.oneClickCustom = t.length() == 0 ? "来了" : t;
-        }
+        applyCustoms(cfg);
         cfg.onSeq = cfg.onSeq + 1;
         ConfigStore.writeJson(this, cfg.toJson());
         if (tvState != null) {
@@ -355,6 +378,50 @@ public class XuActivity extends Activity {
         }
     }
 
+    private void addCustomRow(String value) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(4), 0, dp(4));
+
+        final TextView idx = text(String.valueOf(customEdits.size() + 1), 11, 0xFF8B96A5, false);
+        idx.setWidth(dp(22));
+        row.addView(idx);
+
+        EditText et = new EditText(this);
+        et.setText(value);
+        et.setHint("第 " + (customEdits.size() + 1) + " 条弹幕");
+        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        et.setTextColor(0xFFE8ECF1);
+        et.setHintTextColor(0xFF6B7684);
+        et.setBackground(box(0xFF11161C, dp(8)));
+        et.setPadding(dp(10), dp(6), dp(10), dp(6));
+        row.addView(et, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView del = text("✕", 13, 0xFFEF4444, false);
+        del.setPadding(dp(10), dp(6), dp(4), dp(6));
+        del.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                customRows.removeView(row);
+                customEdits.remove(et);
+                renumberCustom();
+            }
+        });
+        row.addView(del);
+
+        customEdits.add(et);
+        customRows.addView(row);
+        renumberCustom();
+    }
+
+    private void renumberCustom() {
+        for (int i = 0; i < customRows.getChildCount(); i++) {
+            LinearLayout row = (LinearLayout) customRows.getChildAt(i);
+            ((TextView) row.getChildAt(0)).setText(String.valueOf(i + 1));
+        }
+    }
+
     private void syncChips() {
         TextView[] all = {tvMode1, tvMode2, tvMode3};
         String[] keys = {"seq", "time", "custom"};
@@ -363,8 +430,8 @@ public class XuActivity extends Activity {
             all[i].setTextColor(on ? 0xFFFFFFFF : 0xFF8B96A5);
             all[i].setBackground(on ? box(accent, dp(10)) : box(0xFF11161C, dp(10)));
         }
-        if (etCustom != null) {
-            etCustom.setVisibility("custom".equals(mode) ? View.VISIBLE : View.GONE);
+        if (customBox != null) {
+            customBox.setVisibility("custom".equals(mode) ? View.VISIBLE : View.GONE);
         }
         TextView[] gs = {tvGap1, tvGap2, tvGap3};
         long[] vals = {1000L, 2000L, 3000L};

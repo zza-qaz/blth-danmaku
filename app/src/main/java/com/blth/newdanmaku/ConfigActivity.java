@@ -63,7 +63,9 @@ public class ConfigActivity extends Activity {
 
     // 徐静雨页
     private String xuMode = "seq";
-    private EditText etXuCustom;
+    private final List<EditText> xuCustomEdits = new ArrayList<EditText>();
+    private LinearLayout xuCustomRows;
+    private LinearLayout xuCustomBox;
     private TextView tvXuMode1, tvXuMode2, tvXuMode3, tvXuState;
     private int bodyFullH = 0;
     private LinearLayout column;
@@ -550,9 +552,31 @@ public class ConfigActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         cardB.addView(chips);
 
-        etXuCustom = input(cardB, "自定义内容（选「自定义」后才用）", false);
-        etXuCustom.setText(c.oneClickCustom);
-        cardB.addView(hint("预设里：递增=1、2、3…每秒加一；当前时间=HH:mm:ss"));
+        xuCustomBox = new LinearLayout(this);
+        xuCustomBox.setOrientation(LinearLayout.VERTICAL);
+        xuCustomRows = new LinearLayout(this);
+        xuCustomRows.setOrientation(LinearLayout.VERTICAL);
+        xuCustomBox.addView(xuCustomRows);
+
+        List<String> initXu = c.oneClickCustoms;
+        if (initXu == null || initXu.isEmpty()) {
+            initXu = new ArrayList<String>();
+            if (c.oneClickCustom != null && c.oneClickCustom.trim().length() > 0)
+                initXu.add(c.oneClickCustom.trim());
+        }
+        if (initXu.isEmpty()) initXu.add("");
+        for (String t : initXu) addXuCustomRow(t);
+
+        Button addXu = solidButton("＋ 加一条");
+        addXu.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                addXuCustomRow("");
+            }
+        });
+        xuCustomBox.addView(addXu);
+        cardB.addView(xuCustomBox);
+        cardB.addView(hint("自定义：逐条按顺序轮换，一轮完循环；递增=1、2、3…；当前时间=HH:mm:ss"));
         page.addView(cardB);
         animIn(cardB, 1);
 
@@ -622,8 +646,8 @@ public class ConfigActivity extends Activity {
             all[i].setBackground(round(on ? (accent & 0x00FFFFFF) | 0xEE000000 : 0xFF11161C,
                     dp(10)));
         }
-        if (etXuCustom != null) {
-            etXuCustom.setVisibility("custom".equals(xuMode) ? View.VISIBLE : View.GONE);
+        if (xuCustomBox != null) {
+            xuCustomBox.setVisibility("custom".equals(xuMode) ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -634,10 +658,15 @@ public class ConfigActivity extends Activity {
         cfg.oneClick = true;
         cfg.oneClickRoom = 21669525L;
         cfg.oneClickMode = xuMode;
-        if (etXuCustom != null) {
-            String t = etXuCustom.getText().toString().trim();
-            cfg.oneClickCustom = t.length() == 0 ? "来了" : t;
+        cfg.oneClickCustoms.clear();
+        if (xuCustomEdits != null) {
+            for (EditText e : xuCustomEdits) {
+                String s = e.getText().toString().trim();
+                if (s.length() > 0 && s.length() <= 30) cfg.oneClickCustoms.add(s);
+            }
         }
+        if (cfg.oneClickCustoms.isEmpty()) cfg.oneClickCustoms.add("来了");
+        cfg.oneClickCustom = cfg.oneClickCustoms.get(0);
         cfg.onSeq = cfg.onSeq + 1;
         ConfigStore.writeJson(this, cfg.toJson());
         if (tvXuState != null) {
@@ -1341,12 +1370,20 @@ public class ConfigActivity extends Activity {
         c.oneClick = old.oneClick;
         c.oneClickRoom = old.oneClickRoom;
         c.oneClickMode = xuMode != null ? xuMode : old.oneClickMode;
-        if (etXuCustom != null) {
-            String t = etXuCustom.getText().toString().trim();
-            c.oneClickCustom = t.length() == 0 ? "来了" : t;
-        } else {
-            c.oneClickCustom = old.oneClickCustom;
+        // 自定义多条：收集非空条目（单条 ≤30 字），第一条回填旧字段兼容
+        c.oneClickCustoms.clear();
+        if (xuCustomEdits != null) {
+            for (EditText e : xuCustomEdits) {
+                String s = e.getText().toString().trim();
+                if (s.length() > 0 && s.length() <= 30) c.oneClickCustoms.add(s);
+            }
         }
+        if (c.oneClickCustoms.isEmpty()) {
+            String fallback = old.oneClickCustom != null && old.oneClickCustom.trim().length() > 0
+                    ? old.oneClickCustom.trim() : "来了";
+            c.oneClickCustoms.add(fallback);
+        }
+        c.oneClickCustom = c.oneClickCustoms.get(0);
         c.oneIntervalMs = old.oneIntervalMs;
         return c;
     }
@@ -1393,6 +1430,51 @@ public class ConfigActivity extends Activity {
     private void renumber() {
         for (int i = 0; i < textRows.getChildCount(); i++) {
             LinearLayout row = (LinearLayout) textRows.getChildAt(i);
+            ((TextView) row.getChildAt(0)).setText(String.valueOf(i + 1));
+        }
+    }
+
+    private void addXuCustomRow(String value) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(4), 0, dp(4));
+
+        final TextView idx = text(String.valueOf(xuCustomEdits.size() + 1), 11, 0xFF6B7684, false);
+        idx.setWidth(dp(22));
+        row.addView(idx);
+
+        EditText et = new EditText(this);
+        et.setText(value);
+        et.setHint("第 " + (xuCustomEdits.size() + 1) + " 条弹幕");
+        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        et.setTextColor(0xFFE8ECF1);
+        et.setHintTextColor(0xFF6B7684);
+        et.setBackground(round(0xFF11161C, dp(8)));
+        et.setPadding(dp(10), dp(6), dp(10), dp(6));
+        row.addView(et, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView del = text("✕", 13, 0xFFEF4444, false);
+        del.setPadding(dp(10), dp(6), dp(4), dp(6));
+        del.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                xuCustomRows.removeView(row);
+                xuCustomEdits.remove(et);
+                renumberXu();
+            }
+        });
+        row.addView(del);
+
+        xuCustomEdits.add(et);
+        xuCustomRows.addView(row);
+        renumberXu();
+    }
+
+    private void renumberXu() {
+        for (int i = 0; i < xuCustomRows.getChildCount(); i++) {
+            LinearLayout row = (LinearLayout) xuCustomRows.getChildAt(i);
             ((TextView) row.getChildAt(0)).setText(String.valueOf(i + 1));
         }
     }
