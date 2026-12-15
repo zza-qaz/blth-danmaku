@@ -1337,9 +1337,17 @@ public class ConfigActivity extends Activity {
         c.glass = swGlass != null ? swGlass.isChecked() : old.glass;
         c.clearSeq = old.clearSeq;
         c.offSeq = old.offSeq;
-        // 一键档位和普通配置互不影响：保存普通配置不动档位
+        // 档位开关/房间沿用旧值；档位的模式与自定义文案一并保存，避免改动丢失
         c.oneClick = old.oneClick;
         c.oneClickRoom = old.oneClickRoom;
+        c.oneClickMode = xuMode != null ? xuMode : old.oneClickMode;
+        if (etXuCustom != null) {
+            String t = etXuCustom.getText().toString().trim();
+            c.oneClickCustom = t.length() == 0 ? "来了" : t;
+        } else {
+            c.oneClickCustom = old.oneClickCustom;
+        }
+        c.oneIntervalMs = old.oneIntervalMs;
         return c;
     }
 

@@ -170,6 +170,16 @@ public class XuActivity extends Activity {
         cardD.addView(tvStat);
         page.addView(cardD);
 
+        Button save = solid("保存配置");
+        save.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                persistSettings();
+                toast("已保存");
+            }
+        });
+        page.addView(save);
+
         TextView back = text("普通模式 ›", 12, 0xFFE8ECF1, true);
         back.setPadding(dp(14), dp(8), dp(14), dp(8));
         back.setBackground(box(0xFF1E2733, dp(20)));
@@ -249,9 +259,27 @@ public class XuActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        persistSettings();
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
         if (ticker != null) ticker.removeCallbacksAndMessages(null);
+    }
+
+    /** 只持久化档位设置（模式 / 间隔 / 自定义文案），不动开关与序号 */
+    private void persistSettings() {
+        ConfigStore.Config cfg = ConfigStore.load(this);
+        cfg.oneClickMode = mode;
+        cfg.oneIntervalMs = gapMs;
+        if (etCustom != null) {
+            String t = etCustom.getText().toString().trim();
+            cfg.oneClickCustom = t.length() == 0 ? "来了" : t;
+        }
+        ConfigStore.writeJson(this, cfg.toJson());
     }
 
     private void startXu() {
@@ -287,19 +315,16 @@ public class XuActivity extends Activity {
 
     /** 改了内容/间隔立刻生效：重开当前档位 */
     private void applyNow() {
+        persistSettings();
         ConfigStore.Config cfg = ConfigStore.load(this);
-        if (!cfg.oneClick) return;
-        cfg.oneClickMode = mode;
-        cfg.oneIntervalMs = gapMs;
-        if (etCustom != null) {
-            String t = etCustom.getText().toString().trim();
-            if (t.length() > 0) cfg.oneClickCustom = t;
+        if (cfg.oneClick) {
+            cfg.onSeq = cfg.onSeq + 1;
+            ConfigStore.writeJson(this, cfg.toJson());
         }
-        cfg.onSeq = cfg.onSeq + 1;
-        ConfigStore.writeJson(this, cfg.toJson());
     }
 
     private void exitToNormal() {
+        persistSettings();
         ConfigStore.Config cfg = ConfigStore.load(this);
         cfg.oneClick = false;
         cfg.enabled = false;
