@@ -2,6 +2,7 @@ package com.blth.newdanmaku;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -74,6 +75,10 @@ public final class LogOverlay {
     private static FrameLayout sShell;
     private static View sCard;
     private static View sBar;
+    /** 贴边小白条：独立悬浮窗口（照 FloatingLogService 的做法：16×84 的圆角条 + ‹ › 箭头） */
+    private static TextView sTab;
+    private static WindowManager.LayoutParams sTabLp;
+    private static boolean sTabRight = true;
     private static View sGrip;
     private static TextView tvState, tvRoom, tvLabel, tvProgress, tvText, tvLines, tvPause, tvStop;
     private static boolean sStoppedByUser = false;
@@ -137,7 +142,9 @@ public final class LogOverlay {
         if (ctx == null) return;
         if (sRoot != null) {
             if (sRoot.isAttachedToWindow()) {
-                sRoot.setVisibility(View.VISIBLE);
+                if (!sCollapsed) sRoot.setVisibility(View.VISIBLE);
+                ensureTab(ctx);
+                if (sTab != null) sTab.setVisibility(sCollapsed ? View.VISIBLE : View.GONE);
                 refresh();
                 return;
             }
@@ -168,6 +175,7 @@ public final class LogOverlay {
         }
         sRoot = panel;
         sLp = lp;
+        ensureTab(ctx);
         XposedBridge.log(MainHook.TAG + " 系统悬浮窗已显示（卡片 · 单实例）");
         startSelfCheck(ctx);
         refresh();
@@ -185,6 +193,15 @@ public final class LogOverlay {
             }
         } catch (Throwable t) {
             XposedBridge.log(MainHook.TAG + " removeView 异常: " + t);
+        }
+        View tab = sTab;
+        sTab = null;
+        sTabLp = null;
+        if (tab != null && sWm != null) {
+            try {
+                sWm.removeViewImmediate(tab);
+            } catch (Throwable ignored) {
+            }
         }
         sWm = null;
         sLp = null;
@@ -453,7 +470,7 @@ public final class LogOverlay {
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         shell.addView(card, clp);
-        card.setVisibility(sCollapsed ? View.GONE : View.VISIBLE);
+        shell.setVisibility(sCollapsed ? View.GONE : View.VISIBLE);
 
         View grip = new View(ctx);
         GradientDrawable gg = new GradientDrawable();
@@ -496,39 +513,7 @@ public final class LogOverlay {
         grip.setVisibility(sCollapsed ? View.GONE : View.VISIBLE);
         shell.addView(grip, glp);
 
-        View bar = new View(ctx);
-        bar.setBackground(tabBg(ctx));
-        sBar = bar;
-        bar.setVisibility(sCollapsed ? View.VISIBLE : View.GONE);
-        bar.setOnTouchListener(new View.OnTouchListener() {
-            private float downY;
-            private boolean moved;
-
-            @Override
-            public boolean onTouch(View v, MotionEvent e) {
-                if (sLp == null) return false;
-                switch (e.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
-                        downY = e.getRawY();
-                        moved = false;
-                        return true;
-                    case MotionEvent.ACTION_MOVE:
-                        float dy = e.getRawY() - downY;
-                        if (Math.abs(dy) < dp(null, 5)) return true;
-                        moved = true;
-                        sLp.y = Math.max(0, sLp.y + (int) dy);
-                        downY = e.getRawY();
-                        applyLayout();
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                        if (!moved) setCollapsed(false, v.getContext());
-                        return true;
-                }
-                return false;
-            }
-        });
-        shell.addView(bar, barLp(ctx, true));
-
+        // 小白条不再塞在这个窗口里：改成独立的贴边窗口（见 ensureTab / setCollapsed）
         OnDrag drag = new OnDrag();
         shell.setOnTouchListener(drag);
         card.setOnTouchListener(drag);
@@ -612,6 +597,85 @@ public final class LogOverlay {
         a.start();
     }
 
+    /** 创建贴边小白条窗口（平时 GONE，折叠时才显示）。样式照 FloatingLogService：
+     *  TextView 16dp×84dp，深色玻璃渐变圆角 8dp + 1dp 白描边，中间白色粗体箭头 ‹ / ›；
+     *  上下拖可以改高度位置，松手没拖动就是点击=展开面板。 */
+    private static void ensureTab(Context ctx) {
+        if (ctx == null || sWm == null) return;
+        if (sTab != null && sTab.isAttachedToWindow()) return;
+        if (sTab != null) {
+            try {
+                sWm.removeViewImmediate(sTab);
+            } catch (Throwable ignored) {
+            }
+            sTab = null;
+        }
+        TextView tab = new TextView(ctx);
+        tab.setGravity(Gravity.CENTER);
+        tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        tab.setTextColor(0xFFFFFFFF);
+        tab.setTypeface(Typeface.DEFAULT_BOLD);
+        tab.setBackground(tabBg(ctx));
+        tab.setText(sTabRight ? "\u2039" : "\u203A");
+        tab.setOnTouchListener(new View.OnTouchListener() {
+            private float downY;
+            private int startY;
+            private boolean moved;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                if (sTabLp == null || sWm == null) return false;
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downY = e.getRawY();
+                        startY = sTabLp.y;
+                        moved = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float dy = e.getRawY() - downY;
+                        if (Math.abs(dy) > dp(null, 6)) moved = true;
+                        if (moved) {
+                            int maxY = v.getResources().getDisplayMetrics().heightPixels - dp(null, 20);
+                            sTabLp.y = Math.max(0, Math.min(maxY, startY + (int) dy));
+                            try {
+                                sWm.updateViewLayout(v, sTabLp);
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (!moved) setCollapsed(false, v.getContext());
+                        return true;
+                }
+                return false;
+            }
+        });
+        sTabLp = new WindowManager.LayoutParams(
+                dp(ctx, 16), dp(ctx, 84),
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                android.graphics.PixelFormat.TRANSLUCENT);
+        sTabLp.gravity = Gravity.TOP | Gravity.START;
+        sTabLp.x = sTabRight ? screenW(ctx) - dp(ctx, 16) : 0;
+        sTabLp.y = sLp != null ? sLp.y : dp(ctx, 120);
+        tab.setVisibility(sCollapsed ? View.VISIBLE : View.GONE);
+        try {
+            sWm.addView(tab, sTabLp);
+            sTab = tab;
+        } catch (Throwable t) {
+            XposedBridge.log(MainHook.TAG + " 小白条 addView 失败: " + t);
+            sTabLp = null;
+        }
+    }
+
+    private static int screenW(Context c) {
+        return c == null ? 1080 : c.getResources().getDisplayMetrics().widthPixels;
+    }
+
+    /** 折叠 = 面板隐藏、换成贴边的独立小白条窗口（停靠到面板所在的那一侧）；
+     *  展开 = 小白条隐藏、面板贴着那侧边缘出现，高度跟着小白条走 */
     private static void setCollapsed(final boolean collapse, final Context ctx) {
         sCollapsed = collapse;
         post(new Runnable() {
@@ -619,40 +683,32 @@ public final class LogOverlay {
             public void run() {
                 if (sLp == null || sRoot == null) return;
                 Context c = ctx != null ? ctx : sAppCtx;
-                int screenW = c == null ? 1080 : c.getResources().getDisplayMetrics().widthPixels;
+                int sw = screenW(c);
                 int viewW = sRoot.getWidth() > 0 ? sRoot.getWidth() : sLp.width;
-                int peek = dp(null, 10);
-
                 if (collapse) {
                     sSaveX = sLp.x;
                     sSaveY = sLp.y;
-                    boolean left = (sLp.x + viewW / 2) < screenW / 2;
-                    if (sCard != null) sCard.setVisibility(View.GONE);
-                    if (sGrip != null) sGrip.setVisibility(View.GONE);
-                    if (sBar != null) {
-                        sBar.setVisibility(View.VISIBLE);
-                        sBar.setLayoutParams(barLp(c, left));
+                    sTabRight = (sLp.x + viewW / 2) > sw / 2;
+                    ensureTab(c);
+                    if (sTab == null || sTabLp == null) return;
+                    sTab.setText(sTabRight ? "\u2039" : "\u203A");
+                    sTabLp.x = sTabRight ? sw - dp(c, 16) : 0;
+                    sTabLp.y = Math.max(0, sLp.y);
+                    sRoot.setVisibility(View.GONE);
+                    sTab.setVisibility(View.VISIBLE);
+                    try {
+                        sWm.updateViewLayout(sTab, sTabLp);
+                    } catch (Throwable ignored) {
                     }
-                    if (sShell != null) {
-                        sShell.setBackground(null);
-                        sShell.setClickable(true);
-                        sShell.setOnClickListener(new View.OnClickListener() {
-                            @Override
-                            public void onClick(View v) {
-                                setCollapsed(false, v.getContext());
-                            }
-                        });
-                    }
-                    animateX(left ? -(viewW - peek) : screenW - peek);
                 } else {
-                    if (sCard != null) sCard.setVisibility(View.VISIBLE);
-                    if (sGrip != null) sGrip.setVisibility(View.VISIBLE);
-                    if (sBar != null) sBar.setVisibility(View.GONE);
-                    if (sShell != null) {
-                        sShell.setClickable(false);
-                        sShell.setOnClickListener(null);
+                    if (sTab != null) sTab.setVisibility(View.GONE);
+                    sRoot.setVisibility(View.VISIBLE);
+                    sLp.y = sTabLp != null ? sTabLp.y : sSaveY;
+                    sLp.x = sTabRight ? Math.max(0, sw - viewW) : 0;
+                    try {
+                        sWm.updateViewLayout(sRoot, sLp);
+                    } catch (Throwable ignored) {
                     }
-                    animateX(Math.max(dp(null, 6), Math.min(sSaveX, screenW - viewW)));
                 }
             }
         });
@@ -772,7 +828,7 @@ public final class LogOverlay {
         if (tvLabel != null) tvLabel.setTextColor(withAlpha(t, 0.72f));
         if (tvProgress != null) tvProgress.setTextColor(withAlpha(t, 0.72f));
         if (tvLines != null) tvLines.setTextColor(withAlpha(t, 0.55f));
-        if (sBar != null) sBar.setBackground(tabBg(sAppCtx));
+        if (sTab != null) sTab.setBackground(tabBg(sAppCtx));
     }
 
     private static int withAlpha(int color, float f) {
@@ -888,16 +944,12 @@ public final class LogOverlay {
         return d;
     }
 
-    /** 折起来后的小白条，也用同一套玻璃质感 */
+    /** 贴边小白条的底：照 FloatingLogService —— 上亮下暗深色玻璃渐变、圆角 8dp、1dp 白描边 */
     private static GradientDrawable tabBg(Context c) {
-        // 折起来后的小条：颜色可配置（默认红），加一圈亮边保证可见
-        int base = sTabColor;
-        int top = base;
-        int bottom = darken(base, 0.22f);
-        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{top, bottom});
-        d.setCornerRadius(dp(c, 11));
-        d.setStroke(dp(c, 2), lighten(base, 0.62f));
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xE6182030, 0xD90E1420});
+        d.setCornerRadius(dp(c, 8));
+        d.setStroke(dp(c, 1), 0x44FFFFFF);
         return d;
     }
 
