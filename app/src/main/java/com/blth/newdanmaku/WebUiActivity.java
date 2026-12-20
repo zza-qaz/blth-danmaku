@@ -27,6 +27,8 @@ public class WebUiActivity extends Activity {
 
     private WebView web;
     private final Handler ui = new Handler(Looper.getMainLooper());
+    /** 从徐静雨页 / 粉丝团页返回时重新载入页面，避免界面拿旧快照把状态写回去 */
+    private boolean reloadOnResume = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -52,6 +54,15 @@ public class WebUiActivity extends Activity {
         setContentView(web);
         web.setAlpha(0f);
         web.animate().alpha(1f).setDuration(220).start();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (reloadOnResume && web != null) {
+            reloadOnResume = false;
+            web.reload();
+        }
     }
 
     @Override
@@ -90,10 +101,19 @@ public class WebUiActivity extends Activity {
                 JSONObject o = new JSONObject(json == null ? "{}" : json);
                 ConfigStore.Config old = ConfigStore.load(WebUiActivity.this);
                 ConfigStore.Config c = ConfigStore.Config.fromJson(o.toString());
-                // 这些计数/内部字段不由界面决定，保留原值
+                // 运行态 / 计数 / 粉丝团字段不由网页快照决定，一律保留原值
+                // （网页里的 u 是打开页面时 load 的快照，中途在徐静雨页改了模式，
+                //  这里若跟着快照写回去，会把徐静雨模式覆盖回普通模式 → 清后台后遍历房间）
+                c.enabled = old.enabled;
+                c.oneClick = old.oneClick;
+                c.oneClickRoom = old.oneClickRoom;
                 c.onSeq = old.onSeq;
                 c.offSeq = old.offSeq;
                 c.clearSeq = old.clearSeq;
+                c.fanRooms = new java.util.ArrayList<Long>(old.fanRooms);
+                c.fanMedalsJson = old.fanMedalsJson;
+                c.fanAccountsJson = old.fanAccountsJson;
+                c.activeFan = old.activeFan;
                 c.bgUri = "";
                 if (c.accentColor == 0) c.accentColor = old.accentColor;
                 ConfigStore.writeJson(WebUiActivity.this, c.toJson());
@@ -111,6 +131,7 @@ public class WebUiActivity extends Activity {
                     try {
                         ConfigStore.Config c = ConfigStore.load(WebUiActivity.this);
                         c.enabled = true;
+                        c.oneClick = false;   // 主界面总开关 = 普通模式
                         c.onSeq = c.onSeq + 1;
                         ConfigStore.writeJson(WebUiActivity.this, c.toJson());
                     } catch (Throwable ignored) {
@@ -126,8 +147,7 @@ public class WebUiActivity extends Activity {
                 public void run() {
                     try {
                         ConfigStore.Config c = ConfigStore.load(WebUiActivity.this);
-                        c.enabled = false;
-                        c.finalEnabled = false;
+                        c.enabled = false;   // 只停运行态，不动用户设置（常驻开关/悬浮窗/模式记忆都保留）
                         c.offSeq = c.offSeq + 1;
                         ConfigStore.writeJson(WebUiActivity.this, c.toJson());
                     } catch (Throwable ignored) {
@@ -157,6 +177,7 @@ public class WebUiActivity extends Activity {
                 @Override
                 public void run() {
                     try {
+                        reloadOnResume = true;
                         startActivity(new Intent(WebUiActivity.this, XuActivity.class));
                     } catch (Throwable ignored) {
                     }
@@ -170,6 +191,7 @@ public class WebUiActivity extends Activity {
                 @Override
                 public void run() {
                     try {
+                        reloadOnResume = true;
                         startActivity(new Intent(WebUiActivity.this, FanClubActivity.class));
                     } catch (Throwable ignored) {
                     }

@@ -307,22 +307,20 @@ public class ConfigActivity extends Activity {
     /** ===== 一键关闭模块 ===== */
     private void shutdownModule() {
         ConfigStore.Config cfg = ConfigStore.load(this);
+        // 只停运行态：模式记忆(oneClick)、常驻开关、悬浮窗设置、用户配置全部保留
         cfg.enabled = false;
-        cfg.oneClick = false;
-        cfg.finalEnabled = false;
-        cfg.overlayOn = false;
         cfg.offSeq = cfg.offSeq + 1;   // B站 进程见到新值就停发送 + 摘掉悬浮窗
         ConfigStore.writeJson(this, cfg.toJson());
 
-        // 界面控件同步成「关」
+        // 界面控件同步成「关」：只有总开关是运行态，其它设置不动
+        syncingSwitch = true;
+        if (swPower != null) swPower.setChecked(false);
+        syncingSwitch = false;
         if (swEnable != null) swEnable.setChecked(false);
-        if (swOverlay != null) swOverlay.setChecked(false);
-        if (swFinal != null) swFinal.setChecked(false);
         if (tvModule != null) {
-            tvModule.setText("模块：已关闭");
-            tvModule.setTextColor(0xFFEF4444);
+            tvModule.setText("已停止发送");
+            tvModule.setTextColor(0xFF8B96A5);
         }
-        toast("已关闭：发送停止，悬浮窗移除");
         collapseUi();
     }
 
@@ -351,7 +349,9 @@ public class ConfigActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         swPower = new Switch(this);
-        swPower.setChecked(ConfigStore.load(this).enabled);
+        ConfigStore.Config p0 = ConfigStore.load(this);
+        // 总开关只表示「普通模式在跑」： enabled && !oneClick（徐静雨模式有自己的开关）
+        swPower.setChecked(p0.enabled && !p0.oneClick);
         swPower.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(android.widget.CompoundButton b, boolean on) {
@@ -369,10 +369,11 @@ public class ConfigActivity extends Activity {
         return row;
     }
 
-    /** 拨到开：总电源打开，模块按当前设置开始发送 */
+    /** 拨到开：进入普通模式（遍历房间列表发送），不是徐静雨模式 */
     private void turnOn() {
         ConfigStore.Config cfg = ConfigStore.load(this);
         cfg.enabled = true;
+        cfg.oneClick = false;        // 总开关 = 普通模式，显式清掉徐静雨档位
         cfg.onSeq = cfg.onSeq + 1;   // 让 B站 进程重新开始发送
         ConfigStore.writeJson(this, cfg.toJson());
         if (bodyBox != null && bodyBox.getVisibility() != View.VISIBLE) expandUi();
@@ -581,8 +582,9 @@ public class ConfigActivity extends Activity {
         animIn(cardB, 1);
 
         LinearLayout cardC = card();
-        tvXuState = text(c.oneClick ? "状态：发送中" : "状态：未开启", 12,
-                c.oneClick ? 0xFF22C55E : 0xFF8B96A5, false);
+        boolean xuOn = c.enabled && c.oneClick;
+        tvXuState = text(xuOn ? "状态：发送中" : "状态：未开启", 12,
+                xuOn ? 0xFF22C55E : 0xFF8B96A5, false);
         cardC.addView(tvXuState);
         Button start = solidButton("开始 · 每秒一条");
         start.setOnClickListener(new View.OnClickListener() {
@@ -673,8 +675,9 @@ public class ConfigActivity extends Activity {
             tvXuState.setText("状态：发送中");
             tvXuState.setTextColor(0xFF22C55E);
         }
+        // 总开关只代表普通模式；开了徐静雨，总开关显示关（模式由下面这个开关控制）
         syncingSwitch = true;
-        if (swPower != null) swPower.setChecked(true);
+        if (swPower != null) swPower.setChecked(false);
         syncingSwitch = false;
         if (!isModuleAlive()) {
             toast("模块未启动：先在 LSPosed 里启用并勾选 B站");
@@ -686,7 +689,7 @@ public class ConfigActivity extends Activity {
     /** 停止：退出档位，整个模块也不再发 */
     private void stopXu() {
         ConfigStore.Config cfg = ConfigStore.load(this);
-        cfg.oneClick = false;
+        // 只停运行态，oneClick 保持 true：下次再开还是徐静雨模式
         cfg.enabled = false;
         cfg.offSeq = cfg.offSeq + 1;
         ConfigStore.writeJson(this, cfg.toJson());
@@ -1180,7 +1183,11 @@ public class ConfigActivity extends Activity {
         cfg.enabled = true;
         cfg.oneClick = true;
         cfg.oneClickRoom = 21669525L;
+        cfg.onSeq = cfg.onSeq + 1;
         ConfigStore.writeJson(this, cfg.toJson());
+        syncingSwitch = true;
+        if (swPower != null) swPower.setChecked(false);
+        syncingSwitch = false;
         if (!isModuleAlive()) {
             toast("模块未启动，请先在 LSPosed 里启用并勾选 B站，然后重启 B站");
         }
@@ -1238,6 +1245,11 @@ public class ConfigActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // 从徐静雨页等地方返回时，总开关按最新配置同步（总开关 = 普通模式在跑）
+        ConfigStore.Config cur = ConfigStore.load(this);
+        syncingSwitch = true;
+        if (swPower != null) swPower.setChecked(cur.enabled && !cur.oneClick);
+        syncingSwitch = false;
         refreshModuleState();
     }
 
@@ -1302,7 +1314,10 @@ public class ConfigActivity extends Activity {
     private ConfigStore.Config collect() {
         ConfigStore.Config old = ConfigStore.load(this);
         ConfigStore.Config c = new ConfigStore.Config();
-        c.enabled = swPower != null ? swPower.isChecked() : old.enabled;
+        // 运行态与计数一律沿用旧值：保存设置绝不能改开关/模式/序号
+        c.enabled = old.enabled;
+        c.oneClick = old.oneClick;
+        c.onSeq = old.onSeq;
         c.skipLive = swSkipLive != null ? swSkipLive.isChecked() : old.skipLive;
         c.useProgress = swProgress != null ? swProgress.isChecked() : old.useProgress;
         c.finalEnabled = swFinal != null ? swFinal.isChecked() : old.finalEnabled;
@@ -1366,8 +1381,12 @@ public class ConfigActivity extends Activity {
         c.glass = swGlass != null ? swGlass.isChecked() : old.glass;
         c.clearSeq = old.clearSeq;
         c.offSeq = old.offSeq;
-        // 档位开关/房间沿用旧值；档位的模式与自定义文案一并保存，避免改动丢失
-        c.oneClick = old.oneClick;
+        // 粉丝团数据不能因为「保存配置」被清掉
+        c.fanRooms = new ArrayList<Long>(old.fanRooms);
+        c.fanMedalsJson = old.fanMedalsJson;
+        c.fanAccountsJson = old.fanAccountsJson;
+        c.activeFan = old.activeFan;
+        // 档位的模式与自定义文案一并保存，避免改动丢失
         c.oneClickRoom = old.oneClickRoom;
         c.oneClickMode = xuMode != null ? xuMode : old.oneClickMode;
         // 自定义多条：收集非空条目（单条 ≤30 字），第一条回填旧字段兼容

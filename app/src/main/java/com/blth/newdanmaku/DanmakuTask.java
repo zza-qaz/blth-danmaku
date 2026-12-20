@@ -81,6 +81,8 @@ public final class DanmakuTask {
     private static int sOffSeq = -1;
     private static int sOnSeq = -1;
     private static volatile boolean sRunning = false;
+    private static volatile boolean sRestartPending = false;
+    private static final Object RUN_LOCK = new Object();
 
     /** 每 60 秒向模块 App 报一次到：App 用它判断模块是否真的被 LSPosed 加载 */
     public static void startPing() {
@@ -124,6 +126,14 @@ public final class DanmakuTask {
                         Context c = app();
                         if (c != null) {
                             ConfigStore.Config cfg = ConfigStore.load(c);
+                            if (!cfg.loadedOk) {
+                                // 读不到配置：什么都不做，绝不能当成「开启」或默认配置
+                                try {
+                                    Thread.sleep(1000L);
+                                } catch (Throwable ignored) {
+                                }
+                                continue;
+                            }
                             if (sOffSeq < 0) {
                                 sOffSeq = cfg.offSeq;
                                 sOnSeq = cfg.onSeq;
@@ -132,6 +142,7 @@ public final class DanmakuTask {
                             if (cfg.offSeq != sOffSeq) {
                                 sOffSeq = cfg.offSeq;
                                 sStop = true;
+                                sRestartPending = false;
                                 sPaused = false;
                                 LogOverlay.destroyPanel();
                                 LogOverlay.log(MainHook.TAG + " 收到关闭指令，已停发送并摘掉悬浮窗");
@@ -145,11 +156,18 @@ public final class DanmakuTask {
                                     @Override
                                     public void run() {
                                         long t0 = System.currentTimeMillis();
-                                        while (sRunning && System.currentTimeMillis() - t0 < 4000L) {
+                                        while (sRunning && System.currentTimeMillis() - t0 < 1500L) {
                                             try {
                                                 Thread.sleep(100L);
                                             } catch (InterruptedException ignored) {
                                             }
+                                        }
+                                        if (sRunning) {
+                                            // 旧循环还没退干净（比如正卡在一次网络请求里）：
+                                            // 挂一个重开标记，它退出时会自动按新配置重开
+                                            sRestartPending = true;
+                                            LogOverlay.log(MainHook.TAG + " 收到开启指令，等待旧任务退出后重开");
+                                            return;
                                         }
                                         sStop = false;
                                         sPaused = false;
@@ -271,6 +289,7 @@ public final class DanmakuTask {
 
     public static void stopTask() {
         sStop = true;
+        sRestartPending = false;
         sPaused = false;
         LogOverlay.log(MainHook.TAG + " 任务已停止");
     }
@@ -290,6 +309,7 @@ public final class DanmakuTask {
                 sPaused = false;
                 sStop = false;
                 sRunning = false;
+                sRestartPending = false;
                 LogOverlay.log(MainHook.TAG + " 任务重新开始");
                 startRun(0L);
             }
@@ -346,9 +366,15 @@ public final class DanmakuTask {
                     Thread.sleep(delayMs);
                 } catch (InterruptedException ignored) {
                 }
-                if (sRunning) return;
-                sRunning = true;
-                sStop = false;
+                synchronized (RUN_LOCK) {
+                    if (sRunning) {
+                        sRestartPending = true;
+                        return;
+                    }
+                    sRunning = true;
+                    sStop = false;
+                    sRestartPending = false;
+                }
                 try {
                     Object client = XposedHelpers.newInstance(
                             XposedHelpers.findClass("okhttp3.OkHttpClient", sCl), new Object[0]);
@@ -372,7 +398,13 @@ public final class DanmakuTask {
                 } catch (Throwable t) {
                     LogOverlay.log(MainHook.TAG + " DanmakuTask 失败: " + t);
                 } finally {
-                    sRunning = false;
+                    boolean again;
+                    synchronized (RUN_LOCK) {
+                        sRunning = false;
+                        again = sRestartPending && !sStop;
+                        sRestartPending = false;
+                    }
+                    if (again) startRun(0L);
                 }
             }
         }).start();
@@ -549,11 +581,12 @@ public final class DanmakuTask {
         return t;
     }
 
+    /** 普通模式间隔：每次发送前实时读一次配置，改了间隔下一次就生效 */
     private static void sleepInterval() {
-        try {
-            Thread.sleep(INTERVAL_MS);
-        } catch (InterruptedException ignored) {
-        }
+        long ms = INTERVAL_MS;
+        ConfigStore.Config live = liveConfig();
+        if (live != null && !live.oneClick) ms = Math.max(200L, live.intervalMs);
+        sleepQuiet(ms);
     }
 
     private static int parseCode(String line) {
@@ -669,14 +702,15 @@ public final class DanmakuTask {
         return code == -403 || code == 10023 || code == 10024;
     }
 
-    /** 从模块配置载入本次运行参数；读不到就用内置默认 */
     private static boolean applyConfig() {
         ConfigStore.Config c = ConfigStore.load(app());
-        if (!c.rooms.isEmpty()) {
-            ROOMS = new long[c.rooms.size()];
-            for (int i = 0; i < ROOMS.length; i++) ROOMS[i] = c.rooms.get(i);
-        } else {
-            ROOMS = DEFAULT_ROOMS;
+        if (c == null || !c.loadedOk) {
+            LogOverlay.log(MainHook.TAG + " 读不到模块配置，保持关闭（不发送）");
+            return false;
+        }
+        if (!c.oneClick && c.rooms.isEmpty()) {
+            LogOverlay.log(MainHook.TAG + " 房间列表为空，不发送（请先在设置里添加房间）");
+            return false;
         }
         SECOND_TEXT = false;
         PER_ROOM = c.totalPerRoom();
@@ -693,8 +727,9 @@ public final class DanmakuTask {
         // 一键模式只是一个「档位」：这里临时改运行时参数，
         // 绝不回写配置——关掉后用户原来的房间/间隔/文案原样恢复。
         if (c.oneClick) {
-            ROOMS = new long[]{c.oneClickRoom};
-            FINAL_ROOMS = new long[]{c.oneClickRoom};
+            long xr = c.oneClickRoom > 0 ? c.oneClickRoom : 21669525L;
+            ROOMS = new long[]{xr};
+            FINAL_ROOMS = new long[]{xr};
             FINAL_ENABLED = false;   // 常驻循环不再叠加，避免一个房一秒发两条
             INTERVAL_MS = Math.max(500L, c.oneIntervalMs);
             PER_ROOM = 1;
@@ -706,7 +741,10 @@ public final class DanmakuTask {
                     ? c.oneClickCustoms.toArray(new String[0]) : null;
             oneCustomIdx = 0;
             sSeq = 0;
-            LogOverlay.log(MainHook.TAG + " 一键档位：" + c.oneClickRoom + " 每秒一条 内容=秒数");
+            LogOverlay.log(MainHook.TAG + " 一键档位：" + xr + " 每条间隔" + INTERVAL_MS + "ms 内容模式=" + ONE_MODE);
+        } else {
+            ROOMS = new long[c.rooms.size()];
+            for (int i = 0; i < ROOMS.length; i++) ROOMS[i] = c.rooms.get(i);
         }
         if (!c.texts.isEmpty()) {
             sTexts = new String[c.texts.size()];
@@ -749,16 +787,61 @@ public final class DanmakuTask {
         }
     }
 
-    /** 徐静雨档位：无限每秒一条，直到被停止 */
+    private static ConfigStore.Config liveConfig() {
+        try {
+            ConfigStore.Config live = ConfigStore.load(app());
+            return live != null && live.loadedOk ? live : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 分 200ms 小步睡，任何一步收到 sStop 都能立刻醒 */
+    private static void sleepQuiet(long ms) {
+        long wait = ms;
+        while (wait > 0 && !sStop) {
+            long step = Math.min(200L, wait);
+            try {
+                Thread.sleep(step);
+            } catch (InterruptedException ignored) {
+            }
+            wait -= step;
+            if (sPaused) waitIfPaused();
+        }
+    }
+
+    /** 徐静雨模式：无限循环发一个房，每轮实时读配置（间隔/内容/房间/开关改了立刻生效） */
     private static void oneLoop(Object client, Method newCall) {
         long room = ROOMS.length > 0 ? ROOMS[0] : 21669525L;
         String label = roomLabel(client, newCall, room);
         LogOverlay.setRoom(room, label, 0);
-        LogOverlay.log(MainHook.TAG + " 档位开始 " + room + " 每秒一条 内容模式=" + ONE_MODE);
+        LogOverlay.log(MainHook.TAG + " 徐静雨模式开始 房间" + room + " 间隔" + INTERVAL_MS
+                + "ms 内容模式=" + ONE_MODE);
         int n = 0;
         while (!sStop) {
             waitIfPaused();
             if (sStop) break;
+            // 每轮实时同步配置
+            ConfigStore.Config live = liveConfig();
+            if (live == null) {
+                LogOverlay.log(MainHook.TAG + " 徐静雨模式：读不到配置，暂停本次");
+                break;
+            }
+            if (!live.enabled || !live.oneClick) {
+                LogOverlay.log(MainHook.TAG + " 徐静雨模式已关闭或切到普通模式，停止");
+                break;
+            }
+            long newRoom = live.oneClickRoom > 0 ? live.oneClickRoom : 21669525L;
+            if (newRoom != room) {
+                room = newRoom;
+                label = roomLabel(client, newCall, room);
+                LogOverlay.setRoom(room, label, 0);
+            }
+            ONE_MODE = live.oneClickMode;
+            ONE_CUSTOM = live.oneClickCustom;
+            ONE_CUSTOMS = live.oneClickCustoms != null && !live.oneClickCustoms.isEmpty()
+                    ? live.oneClickCustoms.toArray(new String[0]) : null;
+            long gap = Math.max(500L, live.oneIntervalMs);
             String text = nextText();
             n++;
             LogOverlay.progress(n, 0, text);
@@ -771,20 +854,9 @@ public final class DanmakuTask {
             } else {
                 LogOverlay.log(MainHook.TAG + " 第" + n + "条失败 code=" + code + " msg=" + text);
             }
-            long wait = INTERVAL_MS;
-            while (wait > 0 && !sStop) {
-                long step = Math.min(200L, wait);
-                try {
-                    Thread.sleep(step);
-                } catch (InterruptedException ignored) {
-                }
-                wait -= step;
-                if (sPaused) {
-                    waitIfPaused();
-                }
-            }
+            sleepQuiet(gap);
         }
-        LogOverlay.log(MainHook.TAG + " 档位已停止，共发 " + n + " 条");
+        LogOverlay.log(MainHook.TAG + " 徐静雨模式已停止，共发 " + n + " 条");
     }
 
     private static void runAll(Object client, Method newCall) {
@@ -798,14 +870,14 @@ public final class DanmakuTask {
         if (!SECOND_TEXT) {
             // 兜底：配置里确实是档位就强制走循环，避免只发一条就结束
             ConfigStore.Config cc = ConfigStore.load(app());
-            if (cc != null && cc.oneClick) {
+            if (cc != null && cc.loadedOk && cc.oneClick) {
                 SECOND_TEXT = true;
                 ONE_MODE = cc.oneClickMode;
                 ONE_CUSTOM = cc.oneClickCustom;
                 ONE_CUSTOMS = cc.oneClickCustoms != null && !cc.oneClickCustoms.isEmpty()
                         ? cc.oneClickCustoms.toArray(new String[0]) : null;
                 oneCustomIdx = 0;
-                ROOMS = new long[]{cc.oneClickRoom};
+                ROOMS = new long[]{cc.oneClickRoom > 0 ? cc.oneClickRoom : 21669525L};
                 INTERVAL_MS = Math.max(500L, cc.oneIntervalMs);
                 sSeq = 0;
             }
@@ -900,23 +972,50 @@ public final class DanmakuTask {
             return;
         }
         LogOverlay.log(MainHook.TAG + " 全量结束 成功条数=" + totalOk + " 开始常驻 "
-                + FINAL_ROOMS.length + "个房 每" + (FINAL_INTERVAL_MS / 1000L) + "秒一条 无限");
+                + FINAL_ROOMS.length + "个房 每" + (FINAL_INTERVAL_MS / 1000L) + "秒一条 无限（间隔实时生效）");
         int round = 0;
         while (!sStop) {
+            // 常驻循环每轮实时同步配置：间隔/房间/开关改了立刻生效，不用重启
+            ConfigStore.Config live0 = liveConfig();
+            if (live0 != null) {
+                if (!live0.enabled || live0.oneClick) {
+                    LogOverlay.log(MainHook.TAG + " 常驻结束：模块已关闭或切到徐静雨模式");
+                    return;
+                }
+                if (!live0.finalEnabled) {
+                    LogOverlay.log(MainHook.TAG + " 常驻结束：常驻已关闭");
+                    return;
+                }
+                if (!live0.finalRooms.isEmpty()) {
+                    FINAL_ROOMS = new long[live0.finalRooms.size()];
+                    for (int i = 0; i < FINAL_ROOMS.length; i++) FINAL_ROOMS[i] = live0.finalRooms.get(i);
+                }
+            }
             for (long room : FINAL_ROOMS) {
                 if (sStop) break;
                 waitIfPaused();
-                round++;
-                try {
-                    Thread.sleep(FINAL_INTERVAL_MS);
-                } catch (InterruptedException ignored) {
+                if (sStop) break;
+                ConfigStore.Config live = liveConfig();
+                if (live == null) continue;
+                if (!live.enabled || live.oneClick) {
+                    LogOverlay.log(MainHook.TAG + " 常驻结束：模块已关闭或切到徐静雨模式");
+                    return;
                 }
+                if (!live.finalEnabled) {
+                    LogOverlay.log(MainHook.TAG + " 常驻结束：常驻已关闭");
+                    return;
+                }
+                long gap = Math.max(1000L, live.finalIntervalMs);
+                FINAL_INTERVAL_MS = gap;
+                sleepQuiet(gap);
+                if (sStop) break;
+                round++;
                 String text = nextText();
                 int code = sendCode(client, newCall, room, text);
                 LogOverlay.setRoom(room, "", 0);
                 LogOverlay.progress(round, 0, text);
                 LogOverlay.log(MainHook.TAG + " 常驻 房间" + room + " 第" + round
-                        + "条 msg=" + text + " code=" + code);
+                        + "条 间隔" + gap + "ms msg=" + text + " code=" + code);
             }
         }
     }

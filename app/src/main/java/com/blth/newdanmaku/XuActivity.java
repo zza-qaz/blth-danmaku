@@ -22,8 +22,9 @@ import android.widget.Toast;
 
 /**
  * 徐静雨模式：独立配置页。
- * 进来就切到这个模式（普通模式停、这里开）；界面结构与主界面一致，
- * 顶部总开关控制本模式启停；右上角可返回普通模式。
+ * 打开本页只读配置、不改状态（开关显示的是「当前是否正在跑徐静雨模式」）；
+ * 顶部开关打开=切到徐静雨模式并开始，关闭=停发送（模式记住，下次打开还是徐静雨）。
+ * 右上角「返回」只是离开本页，不动任何开关。
  */
 public class XuActivity extends Activity {
 
@@ -35,6 +36,7 @@ public class XuActivity extends Activity {
     private String mode = "seq";
     private long gapMs = 2000L;
     private boolean syncing = false;
+    private boolean running = false;
 
     private TextView tvMode1, tvMode2, tvMode3, tvState, tvStat;
     private TextView tvGap1, tvGap2, tvGap3;
@@ -51,13 +53,8 @@ public class XuActivity extends Activity {
         bgColor = c.bgColor;
         mode = c.oneClickMode;
         gapMs = c.oneIntervalMs > 0 ? c.oneIntervalMs : 2000L;
-
-        // 进来即切换：普通模式停，徐静雨模式开
-        c.enabled = true;
-        c.oneClick = true;
-        c.oneClickRoom = ROOM;
-        c.onSeq = c.onSeq + 1;
-        ConfigStore.writeJson(this, c.toJson());
+        // 只读：正在跑徐静雨模式才显示运行中；进来不自动改配置、不自动切换
+        running = c.enabled && c.oneClick;
 
         getWindow().setStatusBarColor(bgColor);
 
@@ -95,7 +92,10 @@ public class XuActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         swPower = new Switch(this);
-        swPower.setChecked(true);
+        syncing = true;
+        swPower.setChecked(running);
+        syncing = false;
+        syncRunUi();
         swPower.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(android.widget.CompoundButton btn, boolean on) {
@@ -196,7 +196,7 @@ public class XuActivity extends Activity {
         });
         page.addView(save);
 
-        TextView back = text("普通模式 ›", 12, 0xFFE8ECF1, true);
+        TextView back = text("返回 ›", 12, 0xFFE8ECF1, true);
         back.setPadding(dp(14), dp(8), dp(14), dp(8));
         back.setBackground(box(0xFF1E2733, dp(20)));
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
@@ -308,6 +308,7 @@ public class XuActivity extends Activity {
         ConfigStore.writeJson(this, cfg.toJson());
     }
 
+    /** 打开开关 = 切到徐静雨模式并开始（只跑 ROOM 一个房，不遍历房间列表） */
     private void startXu() {
         ConfigStore.Config cfg = ConfigStore.load(this);
         cfg.enabled = true;
@@ -318,42 +319,46 @@ public class XuActivity extends Activity {
         applyCustoms(cfg);
         cfg.onSeq = cfg.onSeq + 1;
         ConfigStore.writeJson(this, cfg.toJson());
-        if (tvState != null) {
-            tvState.setText("运行中");
-            tvState.setTextColor(0xFF22C55E);
-        }
+        running = true;
+        syncRunUi();
         if (!alive()) toast("模块没启动：先在 LSPosed 里勾选 B站，然后重启 B站");
     }
 
+    /** 关闭开关 = 停止发送；记住当前是徐静雨模式（oneClick 保持 true），不碰普通模式设置 */
     private void stopXu() {
         ConfigStore.Config cfg = ConfigStore.load(this);
         cfg.enabled = false;
         cfg.offSeq = cfg.offSeq + 1;
         ConfigStore.writeJson(this, cfg.toJson());
+        running = false;
+        syncRunUi();
+    }
+
+    private void syncRunUi() {
         if (tvState != null) {
-            tvState.setText("已停止");
-            tvState.setTextColor(0xFF8B96A5);
+            tvState.setText(running ? "运行中" : "已停止");
+            tvState.setTextColor(running ? 0xFF22C55E : 0xFF8B96A5);
+        }
+        if (swPower != null && swPower.isChecked() != running) {
+            syncing = true;
+            swPower.setChecked(running);
+            syncing = false;
         }
     }
 
-    /** 改了内容/间隔立刻生效：重开当前档位 */
+    /** 改了内容/间隔：保存设置；若正在跑徐静雨模式就重开让它立刻生效 */
     private void applyNow() {
         persistSettings();
         ConfigStore.Config cfg = ConfigStore.load(this);
-        if (cfg.oneClick) {
+        if (cfg.enabled && cfg.oneClick) {
             cfg.onSeq = cfg.onSeq + 1;
             ConfigStore.writeJson(this, cfg.toJson());
         }
     }
 
+    /** 右上角返回：只离开本页，不改模式、不停发送 */
     private void exitToNormal() {
         persistSettings();
-        ConfigStore.Config cfg = ConfigStore.load(this);
-        cfg.oneClick = false;
-        cfg.enabled = false;
-        cfg.offSeq = cfg.offSeq + 1;
-        ConfigStore.writeJson(this, cfg.toJson());
-        startActivity(new Intent(this, ConfigActivity.class));
         finish();
     }
 

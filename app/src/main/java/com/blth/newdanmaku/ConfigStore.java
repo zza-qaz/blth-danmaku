@@ -24,6 +24,8 @@ public final class ConfigStore {
     public static final String AUTHORITY = BuildConfig.PROVIDER_AUTHORITY;
     public static final Uri URI = Uri.parse("content://" + AUTHORITY + "/config");
     public static final String SP = "blth_config";
+    /** B站进程 / 模块进程各自留一份上一次成功读到的配置，ContentProvider 读不到时兜底，避免回落成默认配置 */
+    public static final String CACHE_SP = "blth_config_cache";
     public static final String KEY = "json";
     public static final String COL = "json";
 
@@ -37,7 +39,10 @@ public final class ConfigStore {
 
     /** ===== 配置模型 ===== */
     public static final class Config {
-        public boolean enabled = true;
+        /** 默认关闭：读不到配置时绝不能自行开始发送（以前默认 true，配置丢失会遍历全部内置房间） */
+        public boolean enabled = false;
+        /** 不是配置字段：本次 load 是否真的读到了配置（读不到时为 false，任务必须保持关闭） */
+        public boolean loadedOk = false;
         public List<String> texts = new ArrayList<String>();
         public int perRoom = 10;
         public int rounds = 1;          // 每房发几轮（每房总条数 = perRoom * rounds）
@@ -133,7 +138,7 @@ public final class ConfigStore {
             if (json == null || json.length() == 0) return c;
             try {
                 JSONObject o = new JSONObject(json);
-                c.enabled = o.optBoolean("enabled", true);
+                c.enabled = o.optBoolean("enabled", false);
                 c.perRoom = o.optInt("perRoom", 10);
                 c.rounds = o.optInt("rounds", 1);
                 c.intervalMs = o.optLong("intervalMs", 1000L);
@@ -235,7 +240,29 @@ public final class ConfigStore {
         }
     }
 
-    /** 任意进程都能用：优先走 ContentProvider，失败退回本进程 sp */
+    private static boolean valid(String s) {
+        return s != null && s.trim().length() > 2 && !"{}".equals(s.trim());
+    }
+
+    /** 把成功读到的配置缓存到本进程私有 sp（B站进程的缓存在 B站数据目录里，模块进程被杀后依然有效） */
+    private static void cache(Context c, String json) {
+        try {
+            c.getSharedPreferences(CACHE_SP, Context.MODE_PRIVATE)
+                    .edit().putString(KEY, json).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static String cached(Context c) {
+        try {
+            String s = c.getSharedPreferences(CACHE_SP, Context.MODE_PRIVATE).getString(KEY, null);
+            return valid(s) ? s : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 任意进程都能用：优先走 ContentProvider，失败退回本进程 sp / 上次缓存 */
     public static String readJson(Context c) {
         if (c != null) {
             try {
@@ -245,27 +272,38 @@ public final class ConfigStore {
                     try {
                         if (cur.moveToFirst()) {
                             String s = cur.getString(0);
-                            if (s != null && s.length() > 0) return s;
+                            if (valid(s)) {
+                                cache(c, s);   // 读到就更新缓存
+                                return s;
+                            }
                         }
                     } finally {
                         cur.close();
                     }
                 }
             } catch (Throwable ignored) {
+                // provider 不可用（模块进程被杀 / 被停止）→ 走下面的兜底
             }
             try {
                 SharedPreferences sp = c.getSharedPreferences(SP, Context.MODE_PRIVATE);
                 String s = sp.getString(KEY, null);
-                if (s != null && s.length() > 0) return s;
+                if (valid(s)) {
+                    cache(c, s);
+                    return s;
+                }
             } catch (Throwable ignored) {
             }
+            // 最后兜底：上次成功读到的配置（绝不能回落成默认配置）
+            String cs = cached(c);
+            if (cs != null) return cs;
         }
         return null;
     }
 
-    /** 任意进程都能写：优先 provider，失败退回本进程 sp */
+    /** 任意进程都能写：优先 provider，失败退回本进程 sp（并同步更新缓存） */
     public static void writeJson(Context c, String json) {
-        if (c == null || json == null) return;
+        if (c == null || !valid(json)) return;
+        cache(c, json);
         try {
             ContentValues v = new ContentValues();
             v.put(COL, json);
@@ -277,7 +315,9 @@ public final class ConfigStore {
     }
 
     public static Config load(Context c) {
-        Config cfg = Config.fromJson(readJson(c));
+        String raw = readJson(c);
+        Config cfg = Config.fromJson(raw);
+        cfg.loadedOk = valid(raw);
         if (cfg.texts.isEmpty()) {
             for (String t : DEFAULT_TEXTS) cfg.texts.add(t);
         }
