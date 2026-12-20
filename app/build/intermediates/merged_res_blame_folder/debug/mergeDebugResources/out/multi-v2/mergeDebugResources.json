@@ -1,0 +1,36 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.blth.newdanmaku.app-debug-5:/values_values.arsc.flat",
+            "map": [
+                {
+                    "source": "/home/user/.gradle/caches/8.10.2/transforms/90841d7b9b5b4c3118999586220690cf/transformed/library-2.3/res/values/values.xml",
+                    "from": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endColumns": "73",
+                        "endOffsets": "124"
+                    }
+                },
+                {
+                    "source": "/home/user/Doubao/chats/38431020075295234/newdanmaku/app/build/generated/res/resValues/debug/values/gradleResValues.xml",
+                    "from": {
+                        "startLines": "6",
+                        "startColumns": "4",
+                        "startOffsets": "150",
+                        "endColumns": "70",
+                        "endOffsets": "216"
+                    },
+                    "to": {
+                        "startLines": "3",
+                        "startColumns": "4",
+                        "startOffsets": "129",
+                        "endColumns": "70",
+                        "endOffsets": "195"
+                    }
+                }
+            ]
+        }
+    ]
+}

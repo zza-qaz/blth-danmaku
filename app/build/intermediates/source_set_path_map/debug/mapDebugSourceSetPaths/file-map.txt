@@ -1,0 +1,8 @@
+com.blth.newdanmaku.app-library-2.3-0 /home/user/.gradle/caches/8.10.2/transforms/90841d7b9b5b4c3118999586220690cf/transformed/library-2.3/res
+com.blth.newdanmaku.app-pngs-1 /home/user/Doubao/chats/38431020075295234/newdanmaku/app/build/generated/res/pngs/debug
+com.blth.newdanmaku.app-resValues-2 /home/user/Doubao/chats/38431020075295234/newdanmaku/app/build/generated/res/resValues/debug
+com.blth.newdanmaku.app-packageDebugResources-3 /home/user/Doubao/chats/38431020075295234/newdanmaku/app/build/intermediates/incremental/debug/packageDebugResources/merged.dir
+com.blth.newdanmaku.app-packageDebugResources-4 /home/user/Doubao/chats/38431020075295234/newdanmaku/app/build/intermediates/incremental/debug/packageDebugResources/stripped.dir
+com.blth.newdanmaku.app-debug-5 /home/user/Doubao/chats/38431020075295234/newdanmaku/app/build/intermediates/merged_res/debug/mergeDebugResources
+com.blth.newdanmaku.app-debug-6 /home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/debug/res
+com.blth.newdanmaku.app-main-7 /home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/res

@@ -272,9 +272,20 @@ public final class ConfigStore {
         }
     }
 
-    /** 任意进程都能用：优先走 ContentProvider，失败退回本进程 sp / 上次缓存 */
+    /** 当前 context 是不是模块 App 自己的进程（false = 被 hook 的 B站进程） */
+    private static boolean ownProcess(Context c) {
+        try {
+            return BuildConfig.APPLICATION_ID.equals(c.getPackageName());
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 任意进程都能用：优先走 ContentProvider；失败时，模块自身进程可退回 local SP，
+     *  B站进程绝不能读 B站自己的 blth_config SP（那是空壳/脏数据），只退回 B站进程内缓存。 */
     public static String readJson(Context c) {
         if (c != null) {
+            boolean own = ownProcess(c);
             try {
                 ContentResolver cr = c.getContentResolver();
                 Cursor cur = cr.query(URI, new String[]{COL}, null, null, null);
@@ -296,18 +307,20 @@ public final class ConfigStore {
             } catch (Throwable ignored) {
                 // provider 不可用（模块进程被杀 / 被停止）→ 走下面的兜底
             }
-            try {
-                SharedPreferences sp = c.getSharedPreferences(SP, Context.MODE_PRIVATE);
-                String s = sp.getString(KEY, null);
-                if (valid(s)) {
-                    cache(c, s);
-                    sMemJson = s;
-                    lastSource = "local";
-                    return s;
+            if (own) {
+                try {
+                    SharedPreferences sp = c.getSharedPreferences(SP, Context.MODE_PRIVATE);
+                    String s = sp.getString(KEY, null);
+                    if (valid(s)) {
+                        cache(c, s);
+                        sMemJson = s;
+                        lastSource = "local";
+                        return s;
+                    }
+                } catch (Throwable ignored) {
                 }
-            } catch (Throwable ignored) {
             }
-            // 最后兜底：上次成功读到的配置（绝不能回落成默认配置）
+            // 兜底：本进程磁盘缓存（上次成功读到的配置）→ 本进程内存
             String cs = cached(c);
             if (cs != null) {
                 sMemJson = cs;
@@ -324,7 +337,7 @@ public final class ConfigStore {
         return null;
     }
 
-    /** 任意进程都能写：优先 provider，失败退回本进程 sp（并同步更新缓存） */
+    /** 任意进程都能写：优先 provider；只有模块自身进程才写 local SP，B站进程只更新自己的缓存 */
     public static void writeJson(Context c, String json) {
         if (c == null || !valid(json)) return;
         sMemJson = json;
@@ -336,7 +349,7 @@ public final class ConfigStore {
             return;
         } catch (Throwable ignored) {
         }
-        writeLocal(c, json);
+        if (ownProcess(c)) writeLocal(c, json);
     }
 
     public static Config load(Context c) {

@@ -16,8 +16,8 @@ android {
         applicationId "com.blth.newdanmaku" + appIdSuffix
         minSdk 26
         targetSdk 34
-        versionCode 55
-        versionName "9.10.5" + verSuffix
+        versionCode 56
+        versionName "9.10.6" + verSuffix
         manifestPlaceholders = [providerAuthority: "com.blth.newdanmaku" + appIdSuffix + ".config"]
         buildConfigField "String", "PROVIDER_AUTHORITY", "\"com.blth.newdanmaku" + appIdSuffix + ".config\""
     }

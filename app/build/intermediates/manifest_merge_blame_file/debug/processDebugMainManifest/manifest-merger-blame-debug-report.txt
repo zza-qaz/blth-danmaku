@@ -1,0 +1,115 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.blth.newdanmaku.glass"
+4    android:versionCode="56"
+5    android:versionName="9.10.6" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="26"
+9        android:targetSdkVersion="34" />
+10
+11    <uses-permission android:name="android.permission.INTERNET" />
+11-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:4:5-67
+11-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:4:22-64
+12    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+12-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:5:5-79
+12-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:5:22-76
+13
+14    <application
+14-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:7:5-59:19
+15        android:allowBackup="false"
+15-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:10:9-36
+16        android:debuggable="true"
+17        android:extractNativeLibs="false"
+18        android:hasCode="true"
+18-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:9:9-31
+19        android:label="@string/app_name" >
+19-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:8:9-41
+20
+21        <!-- 原生界面（桌面图标） -->
+22        <activity
+22-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:13:9-22:20
+23            android:name="com.blth.newdanmaku.ConfigActivity"
+23-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:14:13-43
+24            android:exported="true"
+24-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:16:13-36
+25            android:label="@string/app_name"
+25-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:15:13-45
+26            android:theme="@android:style/Theme.Material.NoActionBar" >
+26-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:17:13-70
+27            <intent-filter>
+27-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:18:13-21:29
+28                <action android:name="android.intent.action.MAIN" />
+28-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:19:17-69
+28-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:19:25-66
+29
+30                <category android:name="android.intent.category.LAUNCHER" />
+30-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:20:17-77
+30-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:20:27-74
+31            </intent-filter>
+32        </activity>
+33        <activity
+33-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:24:9-28:73
+34            android:name="com.blth.newdanmaku.WebUiActivity"
+34-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:25:13-42
+35            android:exported="false"
+35-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:27:13-37
+36            android:label="@string/app_name"
+36-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:26:13-45
+37            android:theme="@android:style/Theme.Material.NoActionBar" />
+37-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:28:13-70
+38
+39        <!-- 徐静雨模式专属页 -->
+40        <activity
+40-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:31:9-35:73
+41            android:name="com.blth.newdanmaku.XuActivity"
+41-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:32:13-39
+42            android:exported="false"
+42-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:34:13-37
+43            android:label="@string/app_name"
+43-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:33:13-45
+44            android:theme="@android:style/Theme.Material.NoActionBar" />
+44-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:35:13-70
+45
+46        <!-- 粉丝团抓取（内置 WebView 登录） -->
+47        <activity
+47-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:38:9-42:73
+48            android:name="com.blth.newdanmaku.FanClubActivity"
+48-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:39:13-44
+49            android:exported="false"
+49-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:41:13-37
+50            android:label="@string/app_name"
+50-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:40:13-45
+51            android:theme="@android:style/Theme.Material.NoActionBar" />
+51-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:42:13-70
+52
+53        <!-- 配置通道：B站进程 query 这里读配置 -->
+54        <provider
+55            android:name="com.blth.newdanmaku.ConfigProvider"
+55-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:46:13-43
+56            android:authorities="com.blth.newdanmaku.glass.config"
+56-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:47:13-58
+57            android:exported="true" />
+57-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:48:13-36
+58
+59        <meta-data
+59-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:50:9-52:36
+60            android:name="xposedmodule"
+60-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:51:13-40
+61            android:value="true" />
+61-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:52:13-33
+62        <meta-data
+62-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:53:9-55:60
+63            android:name="xposeddescription"
+63-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:54:13-45
+64            android:value="B站直播弹幕自动化：自定义弹幕、按房发送、悬浮窗实时状态" />
+64-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:55:13-57
+65        <meta-data
+65-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:56:9-58:34
+66            android:name="xposedminversion"
+66-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:57:13-44
+67            android:value="82" />
+67-->/home/user/Doubao/chats/38431020075295234/newdanmaku/app/src/main/AndroidManifest.xml:58:13-31
+68    </application>
+69
+70</manifest>

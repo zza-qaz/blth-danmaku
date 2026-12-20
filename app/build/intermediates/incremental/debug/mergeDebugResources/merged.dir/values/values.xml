@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="android_animations_lib_name">AndroidAnimations</string>
+    <string name="app_name" translatable="false">BLTH 弹幕 · 玻璃</string>
+</resources>

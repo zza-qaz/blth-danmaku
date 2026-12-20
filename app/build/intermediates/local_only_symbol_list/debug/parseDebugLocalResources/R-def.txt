@@ -1,0 +1,9 @@
+R_DEF: Internal format may change without notice
+local
+drawable avatar
+drawable bg1
+drawable bg2
+drawable bg3
+drawable bg4
+drawable bg5
+string app_name

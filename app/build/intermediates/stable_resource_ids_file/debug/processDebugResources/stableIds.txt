@@ -1,0 +1,8 @@
+com.blth.newdanmaku.glass:string/app_name = 0x7f020001
+com.blth.newdanmaku.glass:string/android_animations_lib_name = 0x7f020000
+com.blth.newdanmaku.glass:drawable/bg5 = 0x7f010005
+com.blth.newdanmaku.glass:drawable/bg4 = 0x7f010004
+com.blth.newdanmaku.glass:drawable/bg3 = 0x7f010003
+com.blth.newdanmaku.glass:drawable/avatar = 0x7f010000
+com.blth.newdanmaku.glass:drawable/bg2 = 0x7f010002
+com.blth.newdanmaku.glass:drawable/bg1 = 0x7f010001

@@ -1,0 +1,26 @@
+[
+    {
+        "merged": "com.blth.newdanmaku.app-debug-5:/drawable-nodpi_bg1.jpg.flat",
+        "source": "com.blth.newdanmaku.app-main-7:/drawable-nodpi/bg1.jpg"
+    },
+    {
+        "merged": "com.blth.newdanmaku.app-debug-5:/drawable-nodpi_bg2.jpg.flat",
+        "source": "com.blth.newdanmaku.app-main-7:/drawable-nodpi/bg2.jpg"
+    },
+    {
+        "merged": "com.blth.newdanmaku.app-debug-5:/drawable-nodpi_bg5.jpg.flat",
+        "source": "com.blth.newdanmaku.app-main-7:/drawable-nodpi/bg5.jpg"
+    },
+    {
+        "merged": "com.blth.newdanmaku.app-debug-5:/drawable-nodpi_bg3.jpg.flat",
+        "source": "com.blth.newdanmaku.app-main-7:/drawable-nodpi/bg3.jpg"
+    },
+    {
+        "merged": "com.blth.newdanmaku.app-debug-5:/drawable-nodpi_bg4.jpg.flat",
+        "source": "com.blth.newdanmaku.app-main-7:/drawable-nodpi/bg4.jpg"
+    },
+    {
+        "merged": "com.blth.newdanmaku.app-debug-5:/drawable-nodpi_avatar.jpg.flat",
+        "source": "com.blth.newdanmaku.app-main-7:/drawable-nodpi/avatar.jpg"
+    }
+]

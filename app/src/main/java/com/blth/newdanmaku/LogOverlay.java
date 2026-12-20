@@ -300,40 +300,36 @@ public final class LogOverlay {
                         if (sSelfOff < 0) sSelfOff = c.offSeq;
                         boolean revoke = c.offSeq != sSelfOff;
 
-                        if (!c.enabled) {
-                            // 模块总开关关掉：停任务 + 收掉悬浮窗（但线程继续活着，等它重新打开）
-                            if (!sKilled) {
-                                sKilled = true;
-                                DanmakuTask.stopTask();
-                                removePanelNow();
-                                XposedBridge.log(MainHook.TAG + " 自检：模块已关闭，面板移除");
-                            }
-                        } else {
-                            if (sKilled) {
-                                sKilled = false;
-                                XposedBridge.log(MainHook.TAG + " 自检：模块重新开启");
-                            }
-                            if (revoke) {
-                                sSelfOff = c.offSeq;
-                                DanmakuTask.stopTask();
-                                removePanelNow();
-                                XposedBridge.log(MainHook.TAG + " 自检：收到关闭序号，面板移除");
-                            }
-                            if (c.overlayOn) {
-                                if (sRoot == null || !sRoot.isAttachedToWindow()) {
-                                    if (Settings.canDrawOverlays(ctx)) {
-                                        post(new Runnable() {
-                                            @Override
-                                            public void run() {
-                                                if (!sKilled) ensurePanel(sAppCtx != null ? sAppCtx : ctx);
-                                            }
-                                        });
-                                    }
+                        if (revoke) {
+                            // 收到「关闭」指令（点 ✕ / 关总开关 / 一键关闭）：停发送 + 收掉面板，
+                            // 并且锁住 sKilled，自检绝不再把它弹回来；只有新的开启指令（watch 里 revive）才恢复
+                            sSelfOff = c.offSeq;
+                            sKilled = true;
+                            DanmakuTask.stopTask();
+                            removePanelNow();
+                            XposedBridge.log(MainHook.TAG + " 自检：收到关闭序号，停发送并移除面板");
+                        } else if (sKilled) {
+                            // 已经关掉了（点了 ✕ 或收到过关闭指令）：保持关闭，不自动复活
+                        } else if (!c.enabled) {
+                            // 模块总开关关掉：停任务 + 收掉悬浮窗（等重新开启指令 revive）
+                            sKilled = true;
+                            DanmakuTask.stopTask();
+                            removePanelNow();
+                            XposedBridge.log(MainHook.TAG + " 自检：模块已关闭，面板移除");
+                        } else if (c.overlayOn) {
+                            if (sRoot == null || !sRoot.isAttachedToWindow()) {
+                                if (Settings.canDrawOverlays(ctx)) {
+                                    post(new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            if (!sKilled) ensurePanel(sAppCtx != null ? sAppCtx : ctx);
+                                        }
+                                    });
                                 }
-                            } else if (sRoot != null) {
-                                // App 里关掉「显示悬浮窗」→ 立即收起；再打开会自动回来
-                                removePanelNow();
                             }
+                        } else if (sRoot != null) {
+                            // App 里关掉「显示悬浮窗」→ 立即收起；再打开会自动回来
+                            removePanelNow();
                         }
                         sLastOverlay = c.overlayOn;
                     } catch (Throwable ignored) {
@@ -914,6 +910,7 @@ public final class LogOverlay {
     }
 
     public static void shutdown(final Context ctx) {
+        // 点 ✕ = 关闭：停发送 + 收掉悬浮窗，并且把模块置为关闭状态（跟关总开关一样），悬浮窗不会自己弹回来
         sKilled = true;
         DanmakuTask.stopTask();
         destroyPanel();
@@ -922,6 +919,7 @@ public final class LogOverlay {
             public void run() {
                 try {
                     ConfigStore.Config c = ConfigStore.load(ctx);
+                    c.enabled = false;
                     c.offSeq = c.offSeq + 1;
                     ConfigStore.writeJson(ctx, c.toJson());
                 } catch (Throwable ignored) {
