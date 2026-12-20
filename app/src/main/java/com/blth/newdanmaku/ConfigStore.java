@@ -249,8 +249,10 @@ public final class ConfigStore {
     }
 
     /** 把成功读到的配置缓存到本进程私有 sp（B站进程的缓存在 B站数据目录里，模块进程被杀后依然有效） */
-    /** 上次读到配置的来源：provider / local / cache / none（只用于日志排查） */
+    /** 上次读到配置的来源：provider / local / cache / mem / none（只用于日志排查） */
     public static volatile String lastSource = "none";
+    /** 本进程内存里最近一次成功读到的配置 JSON：磁盘缓存也被清/没写成时的最后兜底 */
+    private static volatile String sMemJson = null;
 
     private static void cache(Context c, String json) {
         try {
@@ -282,6 +284,7 @@ public final class ConfigStore {
                             String s = cur.getString(0);
                             if (valid(s)) {
                                 cache(c, s);   // 读到就更新缓存
+                                sMemJson = s;
                                 lastSource = "provider";
                                 return s;
                             }
@@ -298,6 +301,7 @@ public final class ConfigStore {
                 String s = sp.getString(KEY, null);
                 if (valid(s)) {
                     cache(c, s);
+                    sMemJson = s;
                     lastSource = "local";
                     return s;
                 }
@@ -306,8 +310,14 @@ public final class ConfigStore {
             // 最后兜底：上次成功读到的配置（绝不能回落成默认配置）
             String cs = cached(c);
             if (cs != null) {
+                sMemJson = cs;
                 lastSource = "cache";
                 return cs;
+            }
+            String mem = sMemJson;
+            if (valid(mem)) {
+                lastSource = "mem";
+                return mem;
             }
         }
         lastSource = "none";
@@ -317,6 +327,7 @@ public final class ConfigStore {
     /** 任意进程都能写：优先 provider，失败退回本进程 sp（并同步更新缓存） */
     public static void writeJson(Context c, String json) {
         if (c == null || !valid(json)) return;
+        sMemJson = json;
         cache(c, json);
         try {
             ContentValues v = new ContentValues();

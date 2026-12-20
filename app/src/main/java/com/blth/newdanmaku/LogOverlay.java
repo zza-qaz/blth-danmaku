@@ -68,6 +68,8 @@ public final class LogOverlay {
 
     private static int sUserW = 0, sUserH = 0;
     private static int sSaveX, sSaveY;
+    /** 上次记录的屏幕宽高：横竖屏/分屏切换后用来把两个悬浮窗拉回屏内 */
+    private static int sLastW = 0, sLastH = 0;
 
     private static int sSelfOff = -1;
     private static boolean sSelfCheckStarted = false;
@@ -159,8 +161,7 @@ public final class LogOverlay {
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 android.graphics.PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
         lp.x = dp(ctx, 10);
@@ -175,10 +176,53 @@ public final class LogOverlay {
         }
         sRoot = panel;
         sLp = lp;
+        sLastW = ctx.getResources().getDisplayMetrics().widthPixels;
+        sLastH = ctx.getResources().getDisplayMetrics().heightPixels;
         ensureTab(ctx);
         XposedBridge.log(MainHook.TAG + " 系统悬浮窗已显示（卡片 · 单实例）");
         startSelfCheck(ctx);
         refresh();
+    }
+
+    /** 屏幕宽高变化（横竖屏切换/分屏）后把面板和小白条都拉回屏幕内，并贴到当前这侧的边上 */
+    private static void clampToScreen(final Context ctx) {
+        if (ctx == null) return;
+        final int sw = ctx.getResources().getDisplayMetrics().widthPixels;
+        final int sh = ctx.getResources().getDisplayMetrics().heightPixels;
+        if (sw <= 0 || sh <= 0) return;
+        if (sw == sLastW && sh == sLastH) return;
+        if (sLastW == 0 || sLastH == 0) {
+            sLastW = sw;
+            sLastH = sh;
+            return;
+        }
+        sLastW = sw;
+        sLastH = sh;
+        post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (sLp != null && sRoot != null && sWm != null) {
+                        int pw = sRoot.getWidth() > 0 ? sRoot.getWidth() : (sLp.width > 0 ? sLp.width : dp(null, 296));
+                        pw = Math.min(pw, sw);
+                        int ph = sRoot.getHeight() > 0 ? sRoot.getHeight() : dp(null, 220);
+                        sLp.width = Math.min(sLp.width > 0 ? sLp.width : pw, sw);
+                        if (sLp.height > 0 && sLp.height > sh) sLp.height = Math.max(dp(null, 150), sh - dp(null, 40));
+                        int maxX = Math.max(0, sw - pw);
+                        int maxY = Math.max(0, sh - Math.min(dp(null, 90), ph));
+                        sLp.x = Math.max(0, Math.min(sLp.x, maxX));
+                        sLp.y = Math.max(0, Math.min(sLp.y, maxY));
+                        sWm.updateViewLayout(sRoot, sLp);
+                    }
+                    if (sTabLp != null && sTab != null && sWm != null) {
+                        sTabLp.x = sTabRight ? Math.max(0, sw - dp(null, 16)) : 0;
+                        sTabLp.y = Math.max(0, Math.min(sTabLp.y, Math.max(0, sh - dp(null, 84))));
+                        sWm.updateViewLayout(sTab, sTabLp);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        });
     }
 
     private static void removeNow() {
@@ -241,7 +285,18 @@ public final class LogOverlay {
             public void run() {
                 while (true) {
                     try {
+                        // 横屏/竖屏切换：把面板和小白条拉回屏内，不能跑到屏幕外“消失”
+                        clampToScreen(ctx);
                         ConfigStore.Config c = ConfigStore.load(ctx);
+                        if (!c.loadedOk) {
+                            // 读不到配置（删了模块后台 / provider 暂不可用）：
+                            // 保持内存里的运行状态和悬浮窗原样，什么都不改，绝不当成“已关闭”
+                            try {
+                                Thread.sleep(1200L);
+                            } catch (Throwable ignored) {
+                            }
+                            continue;
+                        }
                         if (sSelfOff < 0) sSelfOff = c.offSeq;
                         boolean revoke = c.offSeq != sSelfOff;
 
@@ -334,7 +389,7 @@ public final class LogOverlay {
         head.addView(tvState, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView min = roundBtn(ctx, "—", 0xE6FFFFFF, 0x33FFFFFF);
+        TextView min = roundBtn(ctx, "\u21E5", 0xE6FFFFFF, 0x33FFFFFF);
         min.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -653,9 +708,7 @@ public final class LogOverlay {
         sTabLp = new WindowManager.LayoutParams(
                 dp(ctx, 16), dp(ctx, 84),
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 android.graphics.PixelFormat.TRANSLUCENT);
         sTabLp.gravity = Gravity.TOP | Gravity.START;
         sTabLp.x = sTabRight ? screenW(ctx) - dp(ctx, 16) : 0;

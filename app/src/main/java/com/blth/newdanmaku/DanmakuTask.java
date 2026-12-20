@@ -837,26 +837,27 @@ public final class DanmakuTask {
             waitIfPaused();
             if (sStop) break;
             // 每轮实时同步配置
+            // 读不到配置（比如删了模块后台、provider 暂时不可用）：保持内存里的运行状态继续，绝不能停
             ConfigStore.Config live = liveConfig();
-            if (live == null) {
-                LogOverlay.log(MainHook.TAG + " 徐静雨模式：读不到配置，暂停本次");
-                break;
+            long gap = Math.max(500L, INTERVAL_MS);
+            if (live != null) {
+                if (!live.enabled || !live.oneClick) {
+                    LogOverlay.log(MainHook.TAG + " 徐静雨模式已关闭或切到普通模式，停止");
+                    break;
+                }
+                long newRoom = live.oneClickRoom > 0 ? live.oneClickRoom : 21669525L;
+                if (newRoom != room) {
+                    room = newRoom;
+                    label = roomLabel(client, newCall, room);
+                    LogOverlay.setRoom(room, label, 0);
+                }
+                ONE_MODE = live.oneClickMode;
+                ONE_CUSTOM = live.oneClickCustom;
+                ONE_CUSTOMS = live.oneClickCustoms != null && !live.oneClickCustoms.isEmpty()
+                        ? live.oneClickCustoms.toArray(new String[0]) : null;
+                gap = Math.max(500L, live.oneIntervalMs);
+                INTERVAL_MS = gap;
             }
-            if (!live.enabled || !live.oneClick) {
-                LogOverlay.log(MainHook.TAG + " 徐静雨模式已关闭或切到普通模式，停止");
-                break;
-            }
-            long newRoom = live.oneClickRoom > 0 ? live.oneClickRoom : 21669525L;
-            if (newRoom != room) {
-                room = newRoom;
-                label = roomLabel(client, newCall, room);
-                LogOverlay.setRoom(room, label, 0);
-            }
-            ONE_MODE = live.oneClickMode;
-            ONE_CUSTOM = live.oneClickCustom;
-            ONE_CUSTOMS = live.oneClickCustoms != null && !live.oneClickCustoms.isEmpty()
-                    ? live.oneClickCustoms.toArray(new String[0]) : null;
-            long gap = Math.max(500L, live.oneIntervalMs);
             String text = nextText();
             n++;
             LogOverlay.progress(n, 0, text);
@@ -1011,17 +1012,19 @@ public final class DanmakuTask {
                 waitIfPaused();
                 if (sStop) break;
                 ConfigStore.Config live = liveConfig();
-                if (live == null) continue;
-                if (!live.enabled || live.oneClick) {
-                    LogOverlay.log(MainHook.TAG + " 常驻结束：模块已关闭或切到徐静雨模式");
-                    return;
+                long gap = Math.max(1000L, FINAL_INTERVAL_MS);
+                if (live != null) {
+                    if (!live.enabled || live.oneClick) {
+                        LogOverlay.log(MainHook.TAG + " 常驻结束：模块已关闭或切到徐静雨模式");
+                        return;
+                    }
+                    if (!live.finalEnabled) {
+                        LogOverlay.log(MainHook.TAG + " 常驻结束：常驻已关闭");
+                        return;
+                    }
+                    gap = Math.max(1000L, live.finalIntervalMs);
+                    FINAL_INTERVAL_MS = gap;
                 }
-                if (!live.finalEnabled) {
-                    LogOverlay.log(MainHook.TAG + " 常驻结束：常驻已关闭");
-                    return;
-                }
-                long gap = Math.max(1000L, live.finalIntervalMs);
-                FINAL_INTERVAL_MS = gap;
                 sleepQuiet(gap);
                 if (sStop) break;
                 round++;
