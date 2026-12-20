@@ -705,7 +705,22 @@ public final class DanmakuTask {
     private static boolean applyConfig() {
         ConfigStore.Config c = ConfigStore.load(app());
         if (c == null || !c.loadedOk) {
-            LogOverlay.log(MainHook.TAG + " 读不到模块配置，保持关闭（不发送）");
+            LogOverlay.log(MainHook.TAG + " 读不到模块配置（来源=" + ConfigStore.lastSource
+                    + "），保持关闭（不发送）");
+            return false;
+        }
+        LogOverlay.log(MainHook.TAG + " 读配置 来源=" + ConfigStore.lastSource
+                + " enabled=" + c.enabled + " 模式=" + (c.oneClick ? "徐静雨" : "普通")
+                + " normalArmed=" + c.normalArmed + " 房间列表=" + c.rooms.size()
+                + " onSeq=" + c.onSeq + " offSeq=" + c.offSeq);
+        if (!c.enabled) {
+            LogOverlay.log(MainHook.TAG + " 配置是关闭状态，不发送");
+            return false;
+        }
+        if (!c.oneClick && !c.normalArmed) {
+            // 普通模式（遍历房间列表）必须由用户明确开启过；旧配置/异常写回 enabled=true 时绝不自动群发
+            LogOverlay.log(MainHook.TAG + " 普通模式未明确开启（normalArmed=false），"
+                    + "不发送，防止删后台后回落成群发。要发普通模式请在界面重新打开总开关");
             return false;
         }
         if (!c.oneClick && c.rooms.isEmpty()) {
@@ -753,7 +768,7 @@ public final class DanmakuTask {
         maybeClearProgress(c.clearSeq);
         LogOverlay.log(MainHook.TAG + " 配置载入 房" + ROOMS.length + " 每房"
                 + PER_ROOM + "条 间隔" + INTERVAL_MS + "ms 文案" + (sTexts == null ? 0 : sTexts.length) + "条");
-        return c.enabled;
+        return true;
     }
 
     /** App 里点了「清空今日发送记录」→ clearSeq+1，这里发现新值就把今天进度删掉 */

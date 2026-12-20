@@ -58,6 +58,8 @@ public final class ConfigStore {
         public String bgUri = "";
         public List<Long> rooms = new ArrayList<Long>();
         public boolean oneClick = false;      // 一键徐静雨模式：只发这一个房、每秒一条、内容=秒数
+        /** 普通模式（遍历房间）必须由用户明确开启过才置 true；防止旧配置/异常路径写回 enabled=true 时自动群发 */
+        public boolean normalArmed = false;
         public long oneClickRoom = 21669525L;
         public String oneClickMode = "seq";     // seq=1,2,3递增 / time=当前时间 / custom=自定义
         public String oneClickCustom = "来了";
@@ -108,6 +110,7 @@ public final class ConfigStore {
                 for (Long r : rooms) ra.put(r.longValue());
                 o.put("rooms", ra);
                 o.put("oneClick", oneClick);
+                o.put("normalArmed", normalArmed);
                 o.put("oneClickRoom", oneClickRoom);
                 o.put("oneClickMode", oneClickMode);
                 o.put("oneClickCustom", oneClickCustom);
@@ -151,6 +154,7 @@ public final class ConfigStore {
                 c.bgColor = o.optInt("bgColor", 0xFF0E1116);
                 c.bgUri = o.optString("bgUri", "");
                 c.oneClick = o.optBoolean("oneClick", false);
+                c.normalArmed = o.optBoolean("normalArmed", false);
                 c.oneClickRoom = o.optLong("oneClickRoom", 21669525L);
                 c.oneClickMode = o.optString("oneClickMode", "seq");
                 c.oneClickCustom = o.optString("oneClickCustom", "来了");
@@ -245,10 +249,14 @@ public final class ConfigStore {
     }
 
     /** 把成功读到的配置缓存到本进程私有 sp（B站进程的缓存在 B站数据目录里，模块进程被杀后依然有效） */
+    /** 上次读到配置的来源：provider / local / cache / none（只用于日志排查） */
+    public static volatile String lastSource = "none";
+
     private static void cache(Context c, String json) {
         try {
+            // commit 同步落盘：B站进程随时可能被冻结/杀掉，apply 的异步写可能丢
             c.getSharedPreferences(CACHE_SP, Context.MODE_PRIVATE)
-                    .edit().putString(KEY, json).apply();
+                    .edit().putString(KEY, json).commit();
         } catch (Throwable ignored) {
         }
     }
@@ -274,6 +282,7 @@ public final class ConfigStore {
                             String s = cur.getString(0);
                             if (valid(s)) {
                                 cache(c, s);   // 读到就更新缓存
+                                lastSource = "provider";
                                 return s;
                             }
                         }
@@ -289,14 +298,19 @@ public final class ConfigStore {
                 String s = sp.getString(KEY, null);
                 if (valid(s)) {
                     cache(c, s);
+                    lastSource = "local";
                     return s;
                 }
             } catch (Throwable ignored) {
             }
             // 最后兜底：上次成功读到的配置（绝不能回落成默认配置）
             String cs = cached(c);
-            if (cs != null) return cs;
+            if (cs != null) {
+                lastSource = "cache";
+                return cs;
+            }
         }
+        lastSource = "none";
         return null;
     }
 

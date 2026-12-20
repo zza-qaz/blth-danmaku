@@ -313,6 +313,7 @@ public class XuActivity extends Activity {
         ConfigStore.Config cfg = ConfigStore.load(this);
         cfg.enabled = true;
         cfg.oneClick = true;
+        cfg.normalArmed = false;
         cfg.oneClickRoom = ROOM;
         cfg.oneClickMode = mode;
         cfg.oneIntervalMs = gapMs;

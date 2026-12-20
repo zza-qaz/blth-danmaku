@@ -374,6 +374,7 @@ public class ConfigActivity extends Activity {
         ConfigStore.Config cfg = ConfigStore.load(this);
         cfg.enabled = true;
         cfg.oneClick = false;        // 总开关 = 普通模式，显式清掉徐静雨档位
+        cfg.normalArmed = true;      // 普通模式必须明确开启过才允许遍历房间
         cfg.onSeq = cfg.onSeq + 1;   // 让 B站 进程重新开始发送
         ConfigStore.writeJson(this, cfg.toJson());
         if (bodyBox != null && bodyBox.getVisibility() != View.VISIBLE) expandUi();
@@ -658,6 +659,7 @@ public class ConfigActivity extends Activity {
         ConfigStore.Config cfg = ConfigStore.load(this);
         cfg.enabled = true;
         cfg.oneClick = true;
+        cfg.normalArmed = false;
         cfg.oneClickRoom = 21669525L;
         cfg.oneClickMode = xuMode;
         cfg.oneClickCustoms.clear();
@@ -691,6 +693,7 @@ public class ConfigActivity extends Activity {
         ConfigStore.Config cfg = ConfigStore.load(this);
         // 只停运行态，oneClick 保持 true：下次再开还是徐静雨模式
         cfg.enabled = false;
+        cfg.normalArmed = false;
         cfg.offSeq = cfg.offSeq + 1;
         ConfigStore.writeJson(this, cfg.toJson());
         if (tvXuState != null) {
@@ -1182,6 +1185,7 @@ public class ConfigActivity extends Activity {
         ConfigStore.Config cfg = ConfigStore.load(this);
         cfg.enabled = true;
         cfg.oneClick = true;
+        cfg.normalArmed = false;
         cfg.oneClickRoom = 21669525L;
         cfg.onSeq = cfg.onSeq + 1;
         ConfigStore.writeJson(this, cfg.toJson());
@@ -1317,6 +1321,7 @@ public class ConfigActivity extends Activity {
         // 运行态与计数一律沿用旧值：保存设置绝不能改开关/模式/序号
         c.enabled = old.enabled;
         c.oneClick = old.oneClick;
+        c.normalArmed = old.normalArmed;
         c.onSeq = old.onSeq;
         c.skipLive = swSkipLive != null ? swSkipLive.isChecked() : old.skipLive;
         c.useProgress = swProgress != null ? swProgress.isChecked() : old.useProgress;

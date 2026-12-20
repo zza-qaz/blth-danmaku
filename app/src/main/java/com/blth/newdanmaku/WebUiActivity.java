@@ -106,6 +106,7 @@ public class WebUiActivity extends Activity {
                 //  这里若跟着快照写回去，会把徐静雨模式覆盖回普通模式 → 清后台后遍历房间）
                 c.enabled = old.enabled;
                 c.oneClick = old.oneClick;
+                c.normalArmed = old.normalArmed;
                 c.oneClickRoom = old.oneClickRoom;
                 c.onSeq = old.onSeq;
                 c.offSeq = old.offSeq;
@@ -131,7 +132,9 @@ public class WebUiActivity extends Activity {
                     try {
                         ConfigStore.Config c = ConfigStore.load(WebUiActivity.this);
                         c.enabled = true;
-                        c.oneClick = false;   // 主界面总开关 = 普通模式
+                        // 总开关只负责「开/关」。当前记的是徐静雨模式就恢复徐静雨，不擅自切成普通模式群发；
+                        // 是普通模式才走遍历（并且显式武装 normalArmed）
+                        if (!c.oneClick) c.normalArmed = true;
                         c.onSeq = c.onSeq + 1;
                         ConfigStore.writeJson(WebUiActivity.this, c.toJson());
                     } catch (Throwable ignored) {
