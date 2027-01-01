@@ -35,9 +35,11 @@ public class XuActivity extends Activity {
     private String mode = "seq";
     private long gapMs = 2000L;
     private boolean syncing = false;
+    private boolean running = false;
 
     private TextView tvMode1, tvMode2, tvMode3, tvState, tvStat;
     private TextView tvGap1, tvGap2, tvGap3;
+    private Button btnStart;
     private Switch swPower;
     private final java.util.List<EditText> customEdits = new java.util.ArrayList<EditText>();
     private LinearLayout customRows;
@@ -51,13 +53,8 @@ public class XuActivity extends Activity {
         bgColor = c.bgColor;
         mode = c.oneClickMode;
         gapMs = c.oneIntervalMs > 0 ? c.oneIntervalMs : 2000L;
-
-        // 进来即切换：普通模式停，徐静雨模式开
-        c.enabled = true;
-        c.oneClick = true;
-        c.oneClickRoom = ROOM;
-        c.onSeq = c.onSeq + 1;
-        ConfigStore.writeJson(this, c.toJson());
+        // 只读取当前状态，不自动开始发送：想发必须自己拨开关/点开始
+        running = c.enabled && c.oneClick;
 
         getWindow().setStatusBarColor(bgColor);
 
@@ -78,7 +75,7 @@ public class XuActivity extends Activity {
         head.setOrientation(LinearLayout.VERTICAL);
         head.setPadding(0, 0, 0, dp(12));
         head.addView(text("徐静雨 模式", 22, 0xFFE8ECF1, true));
-        head.addView(text("只发 21669525 · 连续发送，内容按下面方式生成", 11, 0xFF8B96A5, false));
+        head.addView(text("只发 21669525 · 内容按下面方式生成 · 开关控制启停", 11, 0xFF8B96A5, false));
         page.addView(head);
 
         LinearLayout cardTop = card();
@@ -89,13 +86,13 @@ public class XuActivity extends Activity {
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         texts.addView(text("徐静雨 · 连续发送", 14, 0xFFE8ECF1, true));
-        tvState = text("运行中", 11, 0xFF22C55E, false);
+        tvState = text("未开启", 11, 0xFF8B96A5, false);
         texts.addView(tvState);
         topRow.addView(texts, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         swPower = new Switch(this);
-        swPower.setChecked(true);
+        swPower.setChecked(running);
         swPower.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(android.widget.CompoundButton btn, boolean on) {
@@ -109,6 +106,9 @@ public class XuActivity extends Activity {
         });
         topRow.addView(swPower);
         cardTop.addView(topRow);
+        TextView tip = text("关掉开关 = 停止发送；按返回键只是离开本页，不会停", 11, 0xFF6B7684, false);
+        tip.setPadding(0, dp(6), 0, 0);
+        cardTop.addView(tip);
         page.addView(cardTop);
 
         LinearLayout cardA = card();
@@ -184,6 +184,18 @@ public class XuActivity extends Activity {
         cardD.addView(label("发送情况"));
         tvStat = text("已发 0 条", 12, 0xFF8B96A5, false);
         cardD.addView(tvStat);
+        btnStart = solid("开始发送");
+        btnStart.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (running) {
+                    stopXu();
+                } else {
+                    startXu();
+                }
+            }
+        });
+        cardD.addView(btnStart);
         page.addView(cardD);
 
         Button save = solid("保存配置");
@@ -191,7 +203,7 @@ public class XuActivity extends Activity {
             @Override
             public void onClick(View v) {
                 persistSettings();
-                toast("已保存");
+                toast("已保存，改完立即生效");
             }
         });
         page.addView(save);
@@ -310,39 +322,76 @@ public class XuActivity extends Activity {
 
     private void startXu() {
         ConfigStore.Config cfg = ConfigStore.load(this);
-        cfg.enabled = true;
-        cfg.oneClick = true;
-        cfg.oneClickRoom = ROOM;
+        // 自定义模式至少要有一条有效文案，否则不启动，把开关弹回去
         cfg.oneClickMode = mode;
         cfg.oneIntervalMs = gapMs;
         applyCustoms(cfg);
+        if ("custom".equals(mode)) {
+            int valid = 0;
+            for (EditText e : customEdits) {
+                String s = e.getText().toString().trim();
+                if (s.length() > 0 && s.length() <= 30) valid++;
+            }
+            if (valid == 0) {
+                toast("自定义里先填至少一条弹幕内容");
+                syncSwitch(false);
+                return;
+            }
+        }
+        cfg.enabled = true;
+        cfg.oneClick = true;
+        cfg.oneClickRoom = ROOM;
         cfg.onSeq = cfg.onSeq + 1;
         ConfigStore.writeJson(this, cfg.toJson());
+        running = true;
+        syncSwitch(true);
         if (tvState != null) {
-            tvState.setText("运行中");
-            tvState.setTextColor(0xFF22C55E);
+            tvState.setText("启动中…");
+            tvState.setTextColor(0xFFFBBF24);
         }
         if (!alive()) toast("模块没启动：先在 LSPosed 里勾选 B站，然后重启 B站");
     }
 
+    private void syncSwitch(boolean on) {
+        syncing = true;
+        if (swPower != null) swPower.setChecked(on);
+        syncing = false;
+    }
+
     private void stopXu() {
+        persistSettings();
         ConfigStore.Config cfg = ConfigStore.load(this);
+        cfg.oneClick = false;
         cfg.enabled = false;
         cfg.offSeq = cfg.offSeq + 1;
         ConfigStore.writeJson(this, cfg.toJson());
+        running = false;
+        syncSwitch(false);
         if (tvState != null) {
             tvState.setText("已停止");
             tvState.setTextColor(0xFF8B96A5);
         }
     }
 
-    /** 改了内容/间隔立刻生效：重开当前档位 */
+    /** 改内容/间隔：没在跑就只保存；正在跑就按新设置重开一次 */
     private void applyNow() {
         persistSettings();
-        ConfigStore.Config cfg = ConfigStore.load(this);
-        if (cfg.oneClick) {
+        if (running) {
+            ConfigStore.Config cfg = ConfigStore.load(this);
             cfg.onSeq = cfg.onSeq + 1;
             ConfigStore.writeJson(this, cfg.toJson());
+            if ("custom".equals(mode)) {
+                boolean ok = false;
+                for (EditText e : customEdits) {
+                    String s = e.getText().toString().trim();
+                    if (s.length() > 0 && s.length() <= 30) ok = true;
+                }
+                if (!ok) {
+                    // 自定义清空后无法继续：自动停止，避免拿默认“来了”继续刷
+                    stopXu();
+                    toast("自定义已清空，已停止发送");
+                }
+            }
         }
     }
 
@@ -353,8 +402,18 @@ public class XuActivity extends Activity {
         cfg.enabled = false;
         cfg.offSeq = cfg.offSeq + 1;
         ConfigStore.writeJson(this, cfg.toJson());
-        startActivity(new Intent(this, ConfigActivity.class));
+        running = false;
+        toast("已退出徐静雨模式");
         finish();
+    }
+
+    @Override
+    public void onBackPressed() {
+        persistSettings();
+        if (running) {
+            toast("徐静雨模式还在发送，要停请先把开关关掉");
+        }
+        super.onBackPressed();
     }
 
     private boolean alive() {
@@ -443,6 +502,29 @@ public class XuActivity extends Activity {
     }
 
     private void refreshStat() {
+        // 实时同步真实运行状态（可能是在主界面/悬浮窗停掉的）
+        ConfigStore.Config live = ConfigStore.load(this);
+        boolean run = live.enabled && live.oneClick;
+        if (run != running) {
+            running = run;
+            syncSwitch(run);
+        }
+        if (tvState != null) {
+            if (!running) {
+                tvState.setText("未开启");
+                tvState.setTextColor(0xFF8B96A5);
+            } else if (alive()) {
+                tvState.setText("运行中");
+                tvState.setTextColor(0xFF22C55E);
+            } else {
+                tvState.setText("等待 B站 启动");
+                tvState.setTextColor(0xFFFBBF24);
+            }
+        }
+        if (btnStart != null) {
+            btnStart.setText(running ? "停止发送" : "开始发送");
+            btnStart.setBackground(box(running ? 0xFF3A1D22 : accent, dp(12)));
+        }
         if (tvStat == null) return;
         android.content.SharedPreferences sp = getSharedPreferences("blth_stat", MODE_PRIVATE);
         int n = sp.getInt("n", 0);

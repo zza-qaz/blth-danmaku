@@ -58,6 +58,7 @@ public class ConfigActivity extends Activity {
     private LinearLayout bodyBox, powerRow;
     private Switch swPower;
     private boolean syncingSwitch = false;
+    private TextView xuEntryTv;
 
     // 徐静雨页
     private String xuMode = "seq";
@@ -116,6 +117,7 @@ public class ConfigActivity extends Activity {
         xuBar.setOrientation(LinearLayout.HORIZONTAL);
         xuBar.setGravity(Gravity.END);
         TextView xuEntry = text("✨ 徐静雨模式", 12, 0xFFFFFFFF, true);
+        xuEntryTv = xuEntry;
         xuEntry.setPadding(dp(16), dp(9), dp(16), dp(9));
         GradientDrawable xg = new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
@@ -377,8 +379,10 @@ public class ConfigActivity extends Activity {
     private void turnOff() {
         ConfigStore.Config cfg = ConfigStore.load(this);
         cfg.enabled = false;
+        cfg.oneClick = false;   // 关掉总开关即退出徐静雨档位，下次打开回到普通模式
         cfg.offSeq = cfg.offSeq + 1;
         ConfigStore.writeJson(this, cfg.toJson());
+        refreshModuleState();
         if (tvModule != null) {
             tvModule.setText("已停止发送");
             tvModule.setTextColor(0xFF8B96A5);
@@ -1151,13 +1155,24 @@ public class ConfigActivity extends Activity {
 
     private void refreshModuleState() {
         if (tvModule == null || moduleDot == null) return;
-        boolean on = ConfigStore.load(this).enabled;
+        ConfigStore.Config cfg = ConfigStore.load(this);
+        boolean on = cfg.enabled;
+        boolean xu = on && cfg.oneClick;
         boolean alive = isModuleAlive();
+        // 开关跟真实配置对齐（从徐静雨页/悬浮窗改动后回来不会错位）
+        if (swPower != null && swPower.isChecked() != on) {
+            syncingSwitch = true;
+            swPower.setChecked(on);
+            syncingSwitch = false;
+        }
         int color;
         String txt;
         if (!on) {
             color = 0xFF6B7684;
             txt = "已停止发送";
+        } else if (xu) {
+            color = 0xFF8B5CF6;
+            txt = alive ? "运行中 · 徐静雨模式（只发 21669525）" : "徐静雨模式 · 等待 B站 启动";
         } else if (alive) {
             color = 0xFF22C55E;
             txt = "模块：已启动";
@@ -1171,6 +1186,9 @@ public class ConfigActivity extends Activity {
         d.setColor(color);
         d.setCornerRadius(dp(5));
         moduleDot.setBackground(d);
+        if (xuEntryTv != null) {
+            xuEntryTv.setText(xu ? "✨ 徐静雨模式 · 运行中" : "✨ 徐静雨模式");
+        }
     }
 
     @Override
